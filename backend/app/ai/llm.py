@@ -84,22 +84,29 @@ def _gemini_stream(system: str, turns: list[ChatTurn]) -> LLMStream:
         )
         for t in turns
     ]
-    config = types.GenerateContentConfig(
-        system_instruction=system,
-        temperature=0.2,  # low = sticks to the sources, less "creative"
-        max_output_tokens=1200,
-        thinking_config=types.ThinkingConfig(thinking_budget=0),
-    )
+
+    def config(thinking_off: bool):
+        return types.GenerateContentConfig(
+            system_instruction=system,
+            temperature=0.2,  # low = sticks to the sources, less "creative"
+            max_output_tokens=1200,
+            thinking_config=types.ThinkingConfig(thinking_budget=0) if thinking_off else None,
+        )
+
     stream = LLMStream(pieces=iter(()))
 
     def pieces() -> Iterator[str]:
-        models = [settings.gemini_model, settings.gemini_fallback_model]
-        for attempt, model in enumerate(m for m in models if m):
+        # Plan: main model, then the fallback. A model that rejects "thinking off"
+        # with 400 (seen with the -lite model) is retried once with default settings.
+        plan = [(m, True) for m in (settings.gemini_model, settings.gemini_fallback_model) if m]
+        last_error = "no Gemini model configured"
+        while plan:
+            model, thinking_off = plan.pop(0)
             wrote_anything = False
             try:
                 stream.model = model
                 for chunk in client.models.generate_content_stream(
-                    model=model, contents=contents, config=config
+                    model=model, contents=contents, config=config(thinking_off)
                 ):
                     if chunk.usage_metadata:
                         stream.prompt_tokens = chunk.usage_metadata.prompt_token_count
@@ -109,15 +116,19 @@ def _gemini_stream(system: str, turns: list[ChatTurn]) -> LLMStream:
                         yield chunk.text
                 return
             except errors.APIError as exc:
-                busy = exc.code in (429, 503)
-                if busy and not wrote_anything and attempt == 0:
-                    continue  # try the fallback model
-                raise LLMError(f"gemini {exc.code}: {exc.message}") from exc
+                last_error = f"gemini {exc.code} ({model}): {exc.message}"
+                if wrote_anything:
+                    raise LLMError(last_error) from exc
+                if exc.code == 400 and thinking_off:
+                    plan.insert(0, (model, False))  # same model, without "thinking off"
+                elif exc.code not in (429, 503):
+                    raise LLMError(last_error) from exc
+                # busy / quota: go on to the next model in the plan
             except Exception as exc:  # network errors, timeouts
-                if not wrote_anything and attempt == 0:
-                    continue  # e.g. the main model timed out: try the fallback model
-                raise LLMError(f"gemini: {type(exc).__name__}: {exc}") from exc
-        raise LLMError("gemini: all models busy or none configured")
+                last_error = f"gemini ({model}): {type(exc).__name__}: {exc}"
+                if wrote_anything:
+                    raise LLMError(last_error) from exc
+        raise LLMError(last_error)
 
     stream.pieces = pieces()
     return stream

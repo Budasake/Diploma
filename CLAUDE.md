@@ -69,16 +69,21 @@ backend/app/
                         → pipeline.py process_material() (embed + store, sets status); files in backend/data/uploads
   ai/embeddings.py      embed_texts() — local fastembed multilingual MiniLM (384-dim), model cached in backend/data/models.
                         Call it as `embeddings.embed_texts(...)` (module attribute) so tests can replace it.
-  ai/retrieval.py       embed_query(), search_faq(), search_chunks() — pgvector cosine search inside one course
+  ai/retrieval.py       embed_query(), search_faq(), search_chunks() (meaning), search_keywords() (pg_trgm, IDF),
+                        search_hybrid() → HybridResult(hits, best_similarity); 0.5·meaning + 0.5·keyword
   ai/rules.py           step 1: small-talk replies (whole message must be greeting/thanks/bye/help)
-  ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1–4) or LLMPlan (step 5)
+  ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1–4) or LLMPlan (step 5);
+                        passes_gate(): meaning ≥ 0.50, or ≥ 0.40 + a keyword match
   ai/prompt.py          system prompt, numbered passages, [n] → citations built in code
-  ai/llm.py             stream_chat() — Gemini (thinking off, fallback model on 429/503/timeout); pluggable
+  ai/llm.py             stream_chat() — Gemini (thinking off, fallback model on 429/503/timeout, retry without
+                        "thinking off" on 400); pluggable
   scripts/create_user.py
-backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 004 materials+chunks, 005 faq_items, 006 chat tables
+  scripts/eval_retrieval.py   hit@k / MRR on backend/eval/retrieval_gold.json (--mode vector|hybrid)
+backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 004 materials+chunks, 005 faq_items, 006 chat tables,
+                            007 pg_trgm + GIN trigram index on lower(chunks.text)
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
-                            test_health/auth/courses/materials/ingest/faq/chat.py (chat uses a FakeLLM)
+                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm.py (FakeLLM, fake Gemini client)
 web/src/
   app/page.tsx              landing page (components/landing/*, animated ChatPreview)
   app/(auth)/login|register login/register pages (components/auth/*)
@@ -111,7 +116,10 @@ web/src/
 - **Streaming (SSE) gotchas:** keep `Cache-Control: no-cache, no-transform` (else Next.js gzips and buffers the
   whole stream) and the 5 s heartbeat (Next.js proxy drops silent connections; `proxyTimeout` in next.config.ts).
   Test streaming with `curl --compressed` — plain curl hides the gzip problem.
-- **Router thresholds** live in `core/config.py` (faq 0.75, cache 0.92, retrieval 0.40) — measured, see docs/PLAN.md.
+- **Router thresholds** live in `core/config.py` (faq 0.75, cache 0.92, gate 0.50 / 0.40+keyword) — measured, see
+  docs/PLAN.md. Re-run `app.scripts.eval_retrieval` after changing search.
+- **Trigram index needs fresh statistics:** after loading lots of chunks run `ANALYZE chunks;` or PostgreSQL may
+  scan instead of using the index (~700 ms instead of ~15 ms).
 - **Git ignore gotcha:** the teacher's real course files live in `/materials/` (root, git-ignored). Always write
   root-only ignore rules with a leading `/` — a plain `materials/` also hid `web/src/components/materials/`.
 - **Tailwind gotcha:** arbitrary `vh` classes like `h-[75vh]` were not generated (px ones are) — use an inline

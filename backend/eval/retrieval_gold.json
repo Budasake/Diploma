@@ -1,0 +1,23 @@
+{
+  "about": "Retrieval test set for F.CSM101 (real lecture files). Each question lists the file (name prefix) and the pages that answer it. A question counts as found if any of those pages is among the passages given to the LLM.",
+  "questions": [
+    {"q": "Стек санах ойн хуваарилалт гэж юу вэ?", "file": "Memory Management", "pages": [6, 7, 8, 13]},
+    {"q": "Идэвхжлийн бичлэгт юу хадгалагддаг вэ?", "file": "Memory Management", "pages": [9, 10, 11, 12]},
+    {"q": "Чөлөөт жагсаалт (free list) гэж юу вэ?", "file": "Memory Management", "pages": [18, 19, 22, 23]},
+    {"q": "Гадаад хэсэгчлэл гэж юу вэ?", "file": "Memory Management", "pages": [21]},
+    {"q": "Интерпретатор ба компиляторын ялгаа юу вэ?", "file": "Lecture 1", "pages": [21, 22, 23, 24]},
+    {"q": "Эмуляц гэж юу вэ?", "file": "Lecture 1", "pages": [19]},
+    {"q": "Хийсвэр машинуудын шатлал гэж юу вэ?", "file": "Lecture 1", "pages": [27, 28]},
+    {"q": "Postfix илэрхийллийг хэрхэн тооцоолох вэ?", "file": "Lecture 7", "pages": [8]},
+    {"q": "Рекурс гэж юу вэ?", "file": "Lecture 7", "pages": [20]},
+    {"q": "Параметр дамжуулах журам гэж юу вэ?", "file": "Lecture 7", "pages": [24]},
+    {"q": "Паттерн тааруулах (pattern matching) гэж юу вэ?", "file": "Functional Programming", "pages": [19, 20]},
+    {"q": "Үнэлгээний стратеги ямар хэлбэрүүдтэй вэ?", "file": "Functional Programming", "pages": [14, 15]},
+    {"q": "Нэгтгэл (unification) гэж юу вэ?", "file": "Logic Programming", "pages": [24, 25, 26]},
+    {"q": "Предикат функцээс юугаараа ялгаатай вэ?", "file": "Logic Programming", "pages": [12]},
+    {"q": "Aliasing болон overloading гэж юу вэ?", "file": "Names and the Environment", "pages": [11]},
+    {"q": "Холболт (binding) гэж юу вэ?", "file": "Names and the Environment", "pages": [8]},
+    {"q": "Палиндром хэлийг CFG ашиглан хэрхэн тодорхойлох вэ?", "file": "lab2", "pages": [1, 2, 3, 4]},
+    {"q": "5-р лабораторийн ажлаар юу хийх вэ?", "file": "lab5", "pages": [1, 2]}
+  ]
+}

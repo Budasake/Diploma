@@ -59,7 +59,10 @@ class Settings(BaseSettings):
         0.75  # FAQ question means the same → teacher's answer (right: 0.79–1.0, wrong: ≤0.56)
     )
     cache_threshold: float = 0.92  # cached question means the same → reuse answer
-    retrieval_threshold: float = 0.40  # best passage below this → "not in the materials"
+    # Gate (step 4): the question passes if the best passage is this close in meaning…
+    retrieval_strong_threshold: float = 0.50
+    # …or at least this close AND one of the question's keywords is in the material.
+    retrieval_threshold: float = 0.40
     retrieval_top_k: int = 5  # passages given to the LLM
 
 

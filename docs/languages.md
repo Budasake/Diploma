@@ -32,7 +32,7 @@ exists only in the English textbook.
 
 ## 3. How to improve it (planned, not built yet)
 
-- **Hybrid search (M3):** add keyword search next to vector search. It helps with terms written the same in both
+- **Hybrid search — ✅ done in M3b** (hit@5 56% → 94%, see `docs/PLAN.md`): keyword search next to vector search. It helps with terms written the same in both
   languages (`CFG`, `LL(1)`, `lambda`). PostgreSQL's trigram search (`pg_trgm`) also copes with Mongolian word
   endings (өгөгдөл / өгөгдлийн / өгөгдлөөс) without a Mongolian grammar tool.
 - **Translate the question (M3):** when a course has English materials, also search with an English version of the

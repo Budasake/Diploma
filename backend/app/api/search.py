@@ -9,7 +9,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.ai.retrieval import embed_query, search_chunks, search_faq
+from app.ai.retrieval import embed_query, search_faq, search_hybrid
 from app.api.courses import get_managed_course
 from app.api.deps import CurrentUser, DbSession
 from app.schemas.faq import ChunkHitOut, FaqHitOut, SearchOut
@@ -46,7 +46,8 @@ def search_course(
                 page=h.chunk.page,
                 text=h.chunk.text,
                 similarity=h.similarity,
+                keyword_score=h.keyword_score,
             )
-            for h in search_chunks(db, course.id, vector)
+            for h in search_hybrid(db, course.id, query, vector).hits
         ],
     )

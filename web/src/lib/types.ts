@@ -70,7 +70,14 @@ export type FaqImportResult = { found: number; added: number; updated: number; u
 export type SearchResult = {
   query: string;
   faq: { id: number; category: string | null; question: string; answer: string; similarity: number }[];
-  chunks: { material_id: number; filename: string; page: number | null; text: string; similarity: number }[];
+  chunks: {
+    material_id: number;
+    filename: string;
+    page: number | null;
+    text: string;
+    similarity: number; // meaning
+    keyword_score: number; // > 0 when the passage contains the question's keywords
+  }[];
 };
 
 export type Route = "rule" | "faq" | "cache" | "not_found" | "llm" | "error";

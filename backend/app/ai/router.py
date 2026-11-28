@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.llm import ChatTurn
 from app.ai.prompt import Source, build_question_turn, system_prompt
-from app.ai.retrieval import embed_query, search_chunks, search_faq
+from app.ai.retrieval import HybridResult, embed_query, search_faq, search_hybrid
 from app.ai.rules import match_rule
 from app.core.config import get_settings
 from app.models import CachedAnswer, Course, Material, MaterialStatus, Route
@@ -80,6 +80,20 @@ def materials_version(db: Session, course_id: int) -> str:
 
 def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+", text))
+
+
+def passes_gate(found: HybridResult) -> bool:
+    """Step 4: is anything in the materials relevant enough to ask the LLM?
+
+    Meaning alone decides when it is clearly close (≥ 0.50). In the grey zone
+    (0.40–0.50) a question keyword must also appear in the material. Measured in
+    M3b: course questions 18/18 pass; off-topic questions stopped 8/10 (was 7/10).
+    """
+    settings = get_settings()
+    if found.best_similarity >= settings.retrieval_strong_threshold:
+        return True
+    has_keyword = any(h.keyword_score > 0 for h in found.hits)
+    return found.best_similarity >= settings.retrieval_threshold and has_keyword
 
 
 def is_follow_up(question: str, history: list[ChatTurn]) -> bool:
@@ -161,14 +175,22 @@ def route_question(
     # For a follow-up ("дэлгэрэнгүй тайлбарла"), search together with the previous
     # question so the topic being discussed is still found.
     previous = next((t.text for t in reversed(history) if t.role == "user"), "")
-    search_vector = embed_query(f"{previous} {question}") if follow_up and previous else vector
-    hits = search_chunks(db, course.id, search_vector, limit=settings.retrieval_top_k)
-    best_score = hits[0].similarity if hits else 0.0
-    if best_score < settings.retrieval_threshold:
+    search_text = f"{previous} {question}" if follow_up and previous else question
+    search_vector = embed_query(search_text) if search_text != question else vector
+    # Hybrid = meaning + keywords (M3b): finds exact terms and slide titles too.
+    found = search_hybrid(db, course.id, search_text, search_vector, limit=settings.retrieval_top_k)
+    hits = found.hits
+    # The gate looks at *meaning* only (best of all candidates): a shared word alone
+    # (e.g. «Монгол») must not make an off-topic question look answerable.
+    best_score = found.best_similarity
+    if not passes_gate(found):
         return RoutedAnswer(Route.not_found, NOT_FOUND_REPLY, score=best_score or None)
 
     # 5. LLM with the relevant passages only.
-    relevant = [h for h in hits if h.similarity >= settings.retrieval_threshold]
+    # Keep passages that are close in meaning OR contain the question's keywords.
+    relevant = [
+        h for h in hits if h.similarity >= settings.retrieval_threshold or h.keyword_score > 0
+    ]
     sources = [Source(n, hit) for n, hit in enumerate(relevant, start=1)]
     turns = history[-4:] + [ChatTurn("user", build_question_turn(question, sources))]
     return LLMPlan(

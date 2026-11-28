@@ -97,6 +97,7 @@ export default function SearchTester({ courseId }: { courseId: number }) {
             <h2 className="mb-3 flex items-center gap-2 font-semibold">
               <FileText className="h-4 w-4 text-primary-soft-foreground" /> Материалаас
             </h2>
+            <p className="-mt-2 mb-3 text-xs text-muted">Утгаар болон түлхүүр үгээр хайсан (hybrid).</p>
             {result.chunks.length === 0 ? (
               <p className="text-sm text-muted">Бэлэн материал алга.</p>
             ) : (
@@ -113,6 +114,11 @@ export default function SearchTester({ courseId }: { courseId: number }) {
                       </Link>
                       <Score value={hit.similarity} />
                     </div>
+                    {hit.keyword_score > 0 && (
+                      <span className="mt-2 inline-block rounded-full bg-cyan-500/10 px-2 py-0.5 text-xs text-cyan-300">
+                        Түлхүүр үг таарсан
+                      </span>
+                    )}
                     <p className="mt-2 line-clamp-4 text-sm whitespace-pre-line text-muted">{hit.text}</p>
                   </li>
                 ))}

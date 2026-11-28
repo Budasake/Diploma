@@ -64,7 +64,8 @@ class ChunkHitOut(BaseModel):
     filename: str
     page: int | None
     text: str
-    similarity: float
+    similarity: float  # meaning
+    keyword_score: float = 0.0  # 0 = none of the question's keywords are in this passage
 
 
 class SearchOut(BaseModel):

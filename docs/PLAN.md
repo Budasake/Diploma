@@ -18,8 +18,8 @@ student, teacher, admin. Thesis evaluation compares it with the old Telegram bot
 | M2b Materials | Upload PDF/DOCX → parse → chunk (with file/page metadata) → local embeddings → `chunks` table (pgvector); status per file; background processing | ✅ done |
 | M2c FAQ + viewer | Import Асуулт/Хариулт DOCX into `faq_items`; open PDF at a page; teacher test search | ✅ done |
 | M3 Smart chat | Retrieval + answer router + Gemini `generate()` + SSE streaming + citations + chat UI + route logging | ✅ done |
-| M3b Hybrid search | Keyword (trigram/BM25-style) + vector search combined; fixes misses like «стек/стэк» | ⏭️ **next** (small) |
-| M4 Precompute & review | One-time Gemini drafts (summary, glossary, quiz questions) per material → teacher review queue | ⬜ |
+| M3b Hybrid search | Keyword (trigram, rare words weigh more) + vector search combined; keyword-aware gate | ✅ done |
+| **M4 Precompute & review** | One-time Gemini drafts (summary, glossary, quiz questions) per material → teacher review queue | ⏭️ **next** |
 | M5 Learning | Quizzes, flashcards, topic pages, progress | ⬜ |
 | M6 Analytics & admin | Top questions, "not found" gaps, LLM-call share; admin user management, usage | ⬜ |
 | M7 Evaluation | ~50-question gold set; old bot vs new: LLM-call rate, latency, citation accuracy, correctness | ⬜ |
@@ -131,6 +131,40 @@ high here only because the test deliberately asked many new questions — real t
 
 **Known issues → next:** retrieval missed lecture pages about «стек/стэк» (spelling varies; meaning search
 prefers general pages) → hybrid keyword + vector search (M3b). Gemini free-tier latency varies a lot (4–25 s).
+
+## M3b — hybrid search (27 Nov 2026)
+**Problem:** meaning-only search missed exact slide titles («Гадаад хэсэгчлэл», «Эмуляц») and was crowded out by the
+574-page English textbook.
+
+**What was built**
+- Keyword search with PostgreSQL trigrams (`pg_trgm`, `word_similarity ≥ 0.6`): tolerates word endings and small
+  spelling differences. Question words without topic («юу», «гэж», «вэ», «хэрхэн» …) are dropped; rare words count
+  more (score × ln(N / document frequency), the idea of BM25/IDF). GIN trigram index (migration 007): ~700 ms → ~15 ms.
+- Hybrid merge: `0.5 × meaning + 0.5 × keyword / best keyword` (`backend/app/ai/retrieval.py`).
+  Rank merging (RRF) was tried first: 15/18 — it favoured passages that were mediocre in both lists.
+- Gate (step 4) now uses keywords as supporting evidence: pass if best meaning ≥ 0.50, or ≥ 0.40 **and** a question
+  keyword appears in the material.
+- Gemini: if a model rejects the "thinking off" setting (400 — seen with `flash-lite`), it is retried with defaults.
+- Teacher test-search shows «Түлхүүр үг таарсан» on keyword matches.
+- Evaluation tool: `backend/eval/retrieval_gold.json` (18 questions with correct pages) +
+  `uv run python -m app.scripts.eval_retrieval --course <id> [--mode vector|hybrid] [--alpha 0.5]` — reusable in M7.
+- Tests: 120 passing.
+
+**Results** (10 real files: 6 lectures, 2 labs, syllabus, 574-page English textbook = 3,353 passages):
+
+| Method | hit@5 | MRR | Time per question |
+|---|---|---|---|
+| Meaning only (M3) | 10/18 = 56% | 0.40 | 13 ms |
+| Hybrid, rank merge (RRF) | 15/18 = 83% | 0.73 | ~80 ms |
+| **Hybrid, score merge (α 0.3–0.7)** | **17/18 = 94%** | **0.75** | ~80 ms (index) |
+
+Gate on 18 course + 10 off-topic questions: course 18/18 pass (both gates); off-topic stopped 7/10 → **8/10**.
+The 2 off-topic questions that pass share a word with the syllabus; Gemini then answers "not found" (safety net).
+
+**Caveats for the thesis:** the gold set is small and built by the developer from lecture pages only (textbook pages
+that might also answer were counted as misses); a bigger set comes in M7. While testing, the main Gemini model was
+often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
+"not found" although the right passage was #1).
 
 ## Key decisions
 - Local Postgres.app now; move to a hosted Postgres when deploying (same engine, only the URL changes).
