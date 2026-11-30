@@ -53,7 +53,7 @@ export default function CreateCourseForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-violet-500/30"
+        className="inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-600/20"
       >
         <Plus className="h-4 w-4" /> Шинэ хичээл
       </button>

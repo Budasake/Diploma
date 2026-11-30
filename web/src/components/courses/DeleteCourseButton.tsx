@@ -26,7 +26,7 @@ export default function DeleteCourseButton({ courseId, title }: { courseId: numb
       type="button"
       onClick={remove}
       disabled={pending}
-      className="inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-300 hover:bg-red-500/10 disabled:opacity-60"
+      className="inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-2 text-sm text-red-700 hover:bg-red-500/10 disabled:opacity-60"
     >
       <Trash2 className="h-4 w-4" /> Хичээл устгах
     </button>

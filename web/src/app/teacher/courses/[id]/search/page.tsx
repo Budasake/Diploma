@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import SearchTester from "@/components/search/SearchTester";
 import { apiGet } from "@/lib/api-server";
@@ -28,8 +28,8 @@ async function TeacherSearch({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/teacher/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Хайлт турших</h1>
+      <CourseTabs course={courseRes.data} role="teacher" active="materials" />
+      <h1 className="text-2xl font-bold tracking-tight">Хайлт турших</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Оюутны асууж болох асуулт бичээд систем юу олохыг харна уу. Тоо нь утгын ойролцоо байдал: 1 бол яг ижил утга, 0
         бол огт хамааралгүй.

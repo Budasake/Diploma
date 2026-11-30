@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import QuizRunner from "@/components/learning/QuizRunner";
 import { apiGet } from "@/lib/api-server";
@@ -33,8 +33,8 @@ async function StudentQuiz({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/student/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Сорил</h1>
+      <CourseTabs course={courseRes.data} role="student" active="quiz" />
+      <h1 className="text-2xl font-bold tracking-tight">Сорил</h1>
       <p className="mt-2 max-w-2xl text-muted">Багшийн баталсан асуултуудаас санамсаргүй сонгоно. Дуусгахад оноо, зөв хариулт, тайлбар, эх хуудсыг харуулна.</p>
       <div className="mt-8">
         <QuizRunner courseId={courseRes.data.id} scopes={scopes} attempts={attemptsRes.ok ? attemptsRes.data : []} />

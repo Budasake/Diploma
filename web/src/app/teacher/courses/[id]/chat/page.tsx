@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Chat from "@/components/chat/Chat";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
@@ -40,13 +40,14 @@ async function TeacherChat({
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/teacher/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-3 text-2xl font-bold tracking-tight">AI туслах</h1>
+      <CourseTabs course={courseRes.data} role="teacher" active="chat" />
+      <h1 className="sr-only">AI туслахыг турших</h1>
       <Chat
         courseId={courseRes.data.id}
         basePath={`/teacher/courses/${id}`}
         conversations={listRes.ok ? listRes.data : []}
         initial={detailRes?.ok ? detailRes.data : null}
+        showRoutes
       />
     </DashboardShell>
   );

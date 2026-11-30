@@ -61,7 +61,7 @@ export default function SettingsForm({ settings }: { settings: SystemSettings })
         />
       </label>
       <label className="flex cursor-pointer items-start gap-3">
-        <input name="registration_open" type="checkbox" defaultChecked={settings.registration_open} className="mt-1 accent-violet-500" />
+        <input name="registration_open" type="checkbox" defaultChecked={settings.registration_open} className="mt-1 accent-blue-600" />
         <span>
           <span className="block font-medium">Оюутан өөрөө бүртгүүлэх боломжтой</span>
           <span className="block text-sm text-muted">Унтраавал шинэ хэрэглэгчийг зөвхөн админ нэмнэ.</span>
@@ -76,7 +76,7 @@ export default function SettingsForm({ settings }: { settings: SystemSettings })
         >
           {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Хадгалах
         </button>
-        {saved && <span className="text-sm text-emerald-300">Хадгалагдлаа.</span>}
+        {saved && <span className="text-sm text-blue-700">Хадгалагдлаа.</span>}
       </div>
     </form>
   );

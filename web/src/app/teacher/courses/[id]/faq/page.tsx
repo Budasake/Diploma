@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import FaqManager from "@/components/faq/FaqManager";
 import { apiGet } from "@/lib/api-server";
@@ -31,8 +31,8 @@ async function TeacherFaq({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/teacher/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Түгээмэл асуулт</h1>
+      <CourseTabs course={courseRes.data} role="teacher" active="faq" />
+      <h1 className="text-2xl font-bold tracking-tight">Түгээмэл асуулт</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Оюутны асуулт эдгээрийн аль нэгтэй утгаараа таарвал AI ашиглахгүйгээр таны хариултыг шууд өгнө.
       </p>

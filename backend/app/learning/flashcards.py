@@ -67,7 +67,8 @@ def due_cards(
 ):
     """Cards to study now: reviewed cards that are due (oldest first), then new ones.
 
-    Returns (cards, due_count, new_count, total) where cards = [(term, filename, review|None)]."""
+    Returns (cards, due_count, new_count, total, boxes): cards = [(term, filename, review|None)],
+    boxes = how many of the scope's cards sit in Leitner box 1…5 (index 0 = box 1)."""
     now = now or datetime.now(UTC)
     rows = db.execute(approved_terms_query(course_id, topic_id).order_by(GlossaryTerm.id)).all()
     reviews = {
@@ -88,4 +89,7 @@ def due_cards(
         key=lambda x: x[2].next_review_at,
     )
     new = [(t, f, None) for t, f in rows if t.id not in reviews]
-    return (due + new)[:limit], len(due), len(new), len(rows)
+    boxes = [0] * 5
+    for r in reviews.values():
+        boxes[r.box - 1] += 1
+    return (due + new)[:limit], len(due), len(new), len(rows), boxes

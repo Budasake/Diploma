@@ -65,7 +65,7 @@ function FeatureColumn({ title, features }: { title: string; features: Feature[]
       {/* Soft glow that appears on hover */}
       <div
         aria-hidden
-        className="absolute -top-24 -right-24 h-56 w-56 rounded-full bg-violet-600/20 opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100"
+        className="absolute -top-24 -right-24 h-56 w-56 rounded-full bg-sky-200/60 opacity-0 blur-3xl transition-opacity duration-500 group-hover:opacity-100"
       />
       <h3 className="relative text-xl font-semibold">{title}</h3>
       <ul className="relative mt-6 space-y-6">

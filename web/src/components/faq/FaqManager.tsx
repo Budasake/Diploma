@@ -120,7 +120,7 @@ export default function FaqManager({ courseId, items }: { courseId: number; item
               type="button"
               onClick={removeAll}
               disabled={busy !== null}
-              className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-muted hover:bg-red-500/10 hover:text-red-300"
+              className="ml-auto inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm text-muted hover:bg-red-500/10 hover:text-red-700"
             >
               <Trash2 className="h-4 w-4" /> Бүгдийг устгах
             </button>
@@ -134,7 +134,7 @@ export default function FaqManager({ courseId, items }: { courseId: number; item
           />
         </div>
         {notice && (
-          <p role="status" className="mt-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+          <p role="status" className="mt-3 rounded-xl bg-blue-500/10 px-4 py-3 text-sm text-blue-700">
             {notice}
           </p>
         )}
@@ -187,7 +187,7 @@ export default function FaqManager({ courseId, items }: { courseId: number; item
                         disabled={busy === `delete-${item.id}`}
                         aria-label="Устгах"
                         title="Устгах"
-                        className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                        className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

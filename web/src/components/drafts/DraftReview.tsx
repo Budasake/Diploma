@@ -14,8 +14,8 @@ const POLL_MS = 3000;
 const LETTERS = ["A", "B", "C", "D"];
 
 const STATUS: Record<ReviewStatus, { label: string; className: string }> = {
-  draft: { label: "Ноорог", className: "border-amber-400/30 bg-amber-500/10 text-amber-300" },
-  approved: { label: "Батлагдсан", className: "border-emerald-400/30 bg-emerald-500/10 text-emerald-300" },
+  draft: { label: "Ноорог", className: "border-amber-400/30 bg-amber-500/10 text-amber-800" },
+  approved: { label: "Батлагдсан", className: "border-blue-400/40 bg-blue-500/10 text-blue-700" },
   rejected: { label: "Татгалзсан", className: "border-border bg-surface-2 text-muted" },
 };
 
@@ -115,7 +115,7 @@ export default function DraftReview({
               {mJob?.status === "running" ? (
                 <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary-soft-foreground" />
               ) : count > 0 ? (
-                <span className="shrink-0 rounded-full bg-amber-500/15 px-2 text-xs text-amber-300">{count}</span>
+                <span className="shrink-0 rounded-full bg-amber-500/15 px-2 text-xs text-amber-800">{count}</span>
               ) : null}
             </button>
           );
@@ -142,7 +142,7 @@ export default function DraftReview({
                       method: "POST",
                     });
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/30 px-4 py-2 text-sm text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-400/40 px-4 py-2 text-sm text-blue-700 hover:bg-blue-500/10 disabled:opacity-60"
               >
                 {busy === "approve-all" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <CheckCheck className="h-4 w-4" />}
                 Бүгдийг батлах ({waiting})
@@ -271,7 +271,7 @@ export default function DraftReview({
                         <li
                           key={i}
                           className={`flex gap-2 rounded-lg px-2 py-1 ${
-                            i === q.correct_index ? "bg-emerald-500/10 text-emerald-300" : "text-muted"
+                            i === q.correct_index ? "bg-blue-500/10 text-blue-700" : "text-muted"
                           }`}
                         >
                           <span className="font-mono">{LETTERS[i]}.</span>
@@ -304,7 +304,7 @@ function JobLine({ job }: { job: Drafts["jobs"][number] | undefined }) {
   if (job.status === "running") return <>Ноорог бэлтгэж байна…</>;
   if (job.status === "failed")
     return (
-      <span className="text-red-300">
+      <span className="text-red-700">
         Амжилтгүй: {job.error?.includes("429") || job.error?.includes("503") ? "Gemini завгүй байна, дараа дахин оролдоно уу." : job.error}
       </span>
     );
@@ -358,7 +358,7 @@ function ItemRow({
         <div className="flex items-center">
           {busy && <LoaderCircle className="mx-2 h-4 w-4 animate-spin text-muted" />}
           {status !== "approved" && (
-            <IconButton label="Батлах" onClick={onApprove} disabled={busy} className="hover:bg-emerald-500/10 hover:text-emerald-300">
+            <IconButton label="Батлах" onClick={onApprove} disabled={busy} className="hover:bg-blue-500/10 hover:text-blue-700">
               <Check className="h-4 w-4" />
             </IconButton>
           )}
@@ -366,7 +366,7 @@ function ItemRow({
             <Pencil className="h-4 w-4" />
           </IconButton>
           {status !== "rejected" && (
-            <IconButton label="Татгалзах" onClick={onReject} disabled={busy} className="hover:bg-red-500/10 hover:text-red-300">
+            <IconButton label="Татгалзах" onClick={onReject} disabled={busy} className="hover:bg-red-500/10 hover:text-red-700">
               <X className="h-4 w-4" />
             </IconButton>
           )}
@@ -503,7 +503,7 @@ function QuizForm({
         <legend className="mb-1 text-xs text-muted">Сонголтууд (зөв хариултыг тэмдэглэнэ үү)</legend>
         {item.options.map((o, i) => (
           <label key={i} className="flex items-center gap-2">
-            <input type="radio" name="correct" value={i} defaultChecked={i === item.correct_index} className="accent-emerald-400" />
+            <input type="radio" name="correct" value={i} defaultChecked={i === item.correct_index} className="accent-blue-600" />
             <span className="w-5 font-mono text-sm text-muted">{LETTERS[i]}.</span>
             <input name={`option${i}`} defaultValue={o} required className={inputClass} />
           </label>

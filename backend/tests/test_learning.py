@@ -203,6 +203,8 @@ def test_known_card_waits_unknown_card_comes_back(enrolled_student, setup):
     ).json()
 
     assert (k["box"], u["box"]) == (2, 1)
+    boxes = enrolled_student.get(f"/api/courses/{cid}/flashcards").json()["boxes"]
+    assert boxes == [1, 1, 0, 0, 0]  # one card in box 1, one in box 2
     deck = enrolled_student.get(f"/api/courses/{cid}/flashcards").json()
     ids = [c["term_id"] for c in deck["cards"]]
     # The unknown card is due again now and comes first; the known one waits a day.

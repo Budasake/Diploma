@@ -110,6 +110,7 @@ class FlashcardsOut(BaseModel):
     due_count: int  # seen before and due now
     new_count: int  # never seen
     total: int  # approved terms in scope
+    boxes: list[int]  # cards seen, per Leitner box 1…5
 
 
 class FlashcardReviewIn(BaseModel):

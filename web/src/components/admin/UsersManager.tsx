@@ -148,7 +148,7 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
 
       {error && <FormAlert message={error} />}
       {notice && (
-        <p role="status" className="rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300">
+        <p role="status" className="rounded-xl bg-blue-500/10 px-4 py-3 text-sm text-blue-700">
           {notice}
         </p>
       )}
@@ -197,7 +197,7 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
                       onClick={() => update(u, { is_active: !u.is_active })}
                       className={`rounded-full border px-2.5 py-0.5 text-xs disabled:opacity-60 ${
                         u.is_active
-                          ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300 hover:bg-red-500/10 hover:text-red-300"
+                          ? "border-blue-400/40 bg-blue-500/10 text-blue-700 hover:bg-red-500/10 hover:text-red-700"
                           : "border-border bg-surface-2 text-muted hover:text-foreground"
                       }`}
                       title={u.is_active ? "Идэвхгүй болгох" : "Идэвхжүүлэх"}

@@ -32,7 +32,7 @@ async function TeacherDashboard() {
         {courses.length > 0 && <CreateCourseForm />}
       </div>
 
-      {!result.ok && <p className="mt-6 text-sm text-red-300">Хичээлүүдийг ачаалж чадсангүй.</p>}
+      {!result.ok && <p className="mt-6 text-sm text-red-700">Хичээлүүдийг ачаалж чадсангүй.</p>}
 
       {courses.length === 0 ? (
         <div className="mt-8">

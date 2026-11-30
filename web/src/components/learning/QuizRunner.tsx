@@ -84,7 +84,7 @@ export default function QuizRunner({
         <div className="glass flex flex-wrap items-center gap-5 rounded-2xl p-6">
           <div
             className={`flex h-20 w-20 shrink-0 items-center justify-center rounded-full border-4 text-xl font-bold ${
-              percent >= 80 ? "border-emerald-400 text-emerald-300" : percent >= 50 ? "border-amber-400 text-amber-300" : "border-red-400 text-red-300"
+              percent >= 80 ? "border-blue-500 text-blue-700" : percent >= 50 ? "border-amber-400 text-amber-800" : "border-red-400 text-red-700"
             }`}
           >
             {percent}%
@@ -100,7 +100,7 @@ export default function QuizRunner({
           <button
             type="button"
             onClick={() => setResult(null)}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-5 py-2 text-sm font-medium text-white"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-medium text-white"
           >
             <RotateCcw className="h-4 w-4" /> Дахин сорил
           </button>
@@ -110,9 +110,9 @@ export default function QuizRunner({
             <li key={item.question_id} className="glass rounded-2xl p-4 sm:p-5">
               <p className="flex gap-2 font-medium">
                 {item.is_correct ? (
-                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" aria-label="Зөв" />
+                  <Check className="mt-0.5 h-5 w-5 shrink-0 text-blue-700" aria-label="Зөв" />
                 ) : (
-                  <X className="mt-0.5 h-5 w-5 shrink-0 text-red-300" aria-label="Буруу" />
+                  <X className="mt-0.5 h-5 w-5 shrink-0 text-red-700" aria-label="Буруу" />
                 )}
                 <span className="min-w-0 break-words">
                   {n + 1}. {item.question ?? "(Энэ асуултыг багш устгасан)"}
@@ -126,7 +126,7 @@ export default function QuizRunner({
                     <li
                       key={i}
                       className={`flex gap-2 rounded-lg px-2 py-1 ${
-                        correct ? "bg-emerald-500/10 text-emerald-300" : chosen ? "bg-red-500/10 text-red-300" : "text-muted"
+                        correct ? "bg-blue-500/10 text-blue-700" : chosen ? "bg-red-500/10 text-red-700" : "text-muted"
                       }`}
                     >
                       <span className="font-mono">{LETTERS[i]}.</span>
@@ -136,7 +136,7 @@ export default function QuizRunner({
                   );
                 })}
               </ul>
-              {item.chosen_index === null && item.question && <p className="mt-2 text-xs text-amber-300">Хариулаагүй</p>}
+              {item.chosen_index === null && item.question && <p className="mt-2 text-xs text-amber-800">Хариулаагүй</p>}
               {item.explanation && <p className="mt-2 text-sm break-words text-muted">💡 {item.explanation}</p>}
               {item.material_id && (
                 <Link
@@ -158,69 +158,127 @@ export default function QuizRunner({
   if (quiz) {
     const q = quiz.questions[index];
     const last = index === quiz.questions.length - 1;
+    const answered = Object.keys(answers).length;
     return (
-      <div className="mx-auto max-w-2xl space-y-4">
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span>
-            Асуулт {index + 1} / {quiz.questions.length}
-          </span>
-          <span>{Object.keys(answers).length} хариулсан</span>
-        </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-          <div className="h-full bg-brand-gradient transition-[width]" style={{ width: `${((index + 1) / quiz.questions.length) * 100}%` }} />
-        </div>
-        <div className="glass rounded-2xl p-5 sm:p-6">
-          <p className="text-lg font-medium break-words">{q.question}</p>
-          <div className="mt-5 space-y-2" role="radiogroup" aria-label="Сонголтууд">
-            {q.options.map((o, i) => {
-              const selected = answers[q.id] === i;
+      <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+        <section className="min-w-0 space-y-4">
+          <div className="flex items-center justify-between text-sm text-muted">
+            <span>
+              <strong className="text-foreground">Асуулт {index + 1}</strong> / {quiz.questions.length}
+            </span>
+            <span>{answered} хариулсан</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${((index + 1) / quiz.questions.length) * 100}%` }} />
+          </div>
+          <div className="glass rounded-3xl p-6 sm:p-8">
+            <h2 id="quiz-question" className="text-xl leading-snug font-extrabold break-words sm:text-2xl">
+              {q.question}
+            </h2>
+            <div className="mt-6 space-y-2.5" role="radiogroup" aria-labelledby="quiz-question">
+              {q.options.map((o, i) => {
+                const selected = answers[q.id] === i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    onClick={() => setAnswers((a) => ({ ...a, [q.id]: i }))}
+                    className={`flex w-full items-center gap-3.5 rounded-2xl border-2 px-4 py-3.5 text-left transition-colors ${
+                      selected ? "border-primary bg-primary-soft" : "border-border bg-surface hover:border-primary/40"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold ${
+                        selected ? "bg-primary text-white" : "bg-surface-2 text-muted"
+                      }`}
+                    >
+                      {LETTERS[i]}
+                    </span>
+                    <span className="min-w-0 break-words">{o}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {error && <FormAlert message={error} />}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setIndex((i) => i - 1)}
+              disabled={index === 0}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-4 py-2.5 text-sm font-semibold hover:bg-surface-2 disabled:opacity-40"
+            >
+              <ArrowLeft className="h-4 w-4" /> Өмнөх
+            </button>
+            {last ? (
+              <button
+                type="button"
+                onClick={finish}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-60"
+              >
+                {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Дуусгах
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIndex((i) => i + 1)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover"
+              >
+                Дараах <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </section>
+
+        <aside aria-labelledby="quiz-nav" className="glass h-fit rounded-2xl p-5">
+          <h2 id="quiz-nav" className="font-extrabold">Асуултууд</h2>
+          <div className="mt-3 grid grid-cols-5 gap-2">
+            {quiz.questions.map((item, i) => {
+              const isCurrent = i === index;
+              const isAnswered = answers[item.id] !== undefined;
               return (
                 <button
-                  key={i}
+                  key={item.id}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => setAnswers((a) => ({ ...a, [q.id]: i }))}
-                  className={`flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors ${
-                    selected ? "border-primary bg-primary-soft text-foreground" : "border-border hover:bg-surface-2"
+                  onClick={() => setIndex(i)}
+                  aria-current={isCurrent ? "step" : undefined}
+                  aria-label={`${i + 1}-р асуулт${isAnswered ? ", хариулсан" : ""}`}
+                  className={`h-11 rounded-xl text-sm font-bold ${
+                    isCurrent
+                      ? "bg-primary text-white"
+                      : isAnswered
+                        ? "bg-primary-soft text-primary-soft-foreground"
+                        : "border border-border bg-surface text-muted hover:border-primary/40"
                   }`}
                 >
-                  <span className="font-mono text-muted">{LETTERS[i]}.</span>
-                  <span className="min-w-0 break-words">{o}</span>
+                  {i + 1}
                 </button>
               );
             })}
           </div>
-        </div>
-        {error && <FormAlert message={error} />}
-        <div className="flex items-center justify-between gap-2">
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded bg-primary-soft" /> Хариулсан
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded border border-border" /> Хариулаагүй
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => setIndex((i) => i - 1)}
-            disabled={index === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-2 disabled:opacity-40"
+            onClick={finish}
+            disabled={busy}
+            className="mt-4 w-full rounded-xl border border-primary py-2.5 text-sm font-semibold text-primary hover:bg-primary-soft disabled:opacity-60"
           >
-            <ArrowLeft className="h-4 w-4" /> Өмнөх
+            Сорилыг дуусгах
           </button>
-          {last ? (
-            <button
-              type="button"
-              onClick={finish}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Дуусгах
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIndex((i) => i + 1)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-2"
-            >
-              Дараах <ArrowRight className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted">
+            Зөв хариултыг дуусгасны дараа тайлбар болон эх хуудасны хамт харуулна.
+          </p>
+        </aside>
       </div>
     );
   }
@@ -274,7 +332,7 @@ export default function QuizRunner({
               type="button"
               onClick={begin}
               disabled={busy || !available.some((s) => s.topic_id === scope)}
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-6 py-2.5 text-sm font-medium text-white disabled:opacity-60"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-medium text-white disabled:opacity-60"
             >
               {busy && <LoaderCircle className="h-4 w-4 animate-spin" />} Сорил эхлүүлэх
             </button>

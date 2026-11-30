@@ -12,7 +12,7 @@ export default function Navbar() {
     <header className="sticky top-0 z-50 border-b border-border bg-background/60 backdrop-blur-xl">
       <nav className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-gradient shadow-lg shadow-violet-500/30">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-gradient shadow-lg shadow-blue-600/20">
             <Sparkles className="h-4 w-4 text-white" />
           </span>
           <span>AI Туслах</span>
@@ -37,7 +37,7 @@ export default function Navbar() {
           </Link>
           <Link
             href="/register"
-            className="rounded-lg bg-brand-gradient px-3 py-2 text-sm font-medium text-white shadow-md shadow-violet-500/25 transition-shadow hover:shadow-violet-500/50 sm:px-4"
+            className="rounded-lg bg-brand-gradient px-3 py-2 text-sm font-medium text-white shadow-md shadow-blue-600/20 transition-shadow hover:shadow-blue-600/30 sm:px-4"
           >
             Бүртгүүлэх
           </Link>

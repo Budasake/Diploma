@@ -43,7 +43,7 @@ export default function FormField({ label, error, type = "text", ...inputProps }
         )}
       </div>
       {error && (
-        <p id={errorId} className="mt-1.5 text-xs text-red-300">
+        <p id={errorId} className="mt-1.5 text-xs text-red-700">
           {error}
         </p>
       )}

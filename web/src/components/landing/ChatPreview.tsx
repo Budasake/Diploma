@@ -118,9 +118,9 @@ export default function ChatPreview() {
         {/* Window bar */}
         <div className="mb-5 flex items-center justify-between">
           <div className="flex gap-1.5" aria-hidden>
-            <span className="h-3 w-3 rounded-full bg-white/15" />
-            <span className="h-3 w-3 rounded-full bg-white/15" />
-            <span className="h-3 w-3 rounded-full bg-white/15" />
+            <span className="h-3 w-3 rounded-full bg-slate-300" />
+            <span className="h-3 w-3 rounded-full bg-slate-300" />
+            <span className="h-3 w-3 rounded-full bg-slate-300" />
           </div>
           <span className="flex items-center gap-1.5 text-xs text-muted">
             <Sparkles className="h-3.5 w-3.5 text-primary-soft-foreground" />
@@ -189,7 +189,7 @@ export default function ChatPreview() {
             <span
               key={e.question}
               className={`h-1.5 rounded-full transition-all duration-500 ${
-                i === index ? "w-6 bg-primary" : "w-1.5 bg-white/20"
+                i === index ? "w-6 bg-primary" : "w-1.5 bg-slate-300"
               }`}
             />
           ))}

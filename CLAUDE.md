@@ -27,7 +27,7 @@ describe the **whole planned system M0–M8** — follow them when building M4�
 ## Stack
 | Part | Tech |
 |---|---|
-| Frontend `web/` | Next.js 16 App Router, TypeScript, Tailwind 4, lucide-react. Dark "modern AI" theme (tokens in `globals.css`) |
+| Frontend `web/` | Next.js 16 App Router, TypeScript, Tailwind 4, lucide-react. Light-blue "Bright study" theme (tokens in `globals.css`; Inter + Manrope) |
 | Backend `backend/` | FastAPI, Python 3.12 (uv), SQLAlchemy 2, Alembic, Pydantic v2 |
 | Database | PostgreSQL 17 (Postgres.app, local) + pgvector. DBs: `diploma` (dev), `diploma_test` (pytest) |
 | Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax), roles student/teacher/admin |
@@ -78,7 +78,7 @@ backend/app/
   api/topics.py         M5: topics CRUD, PATCH materials/{mid}/topic
   api/learning.py       M5: POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
                         POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
-  learning/             quiz.py (build_quiz, grade — server-side), flashcards.py (Leitner boxes, due_cards)
+  learning/             quiz.py (build_quiz, grade — server-side), flashcards.py (Leitner boxes, due_cards → also per-box counts)
   api/analytics.py      M6: GET /courses/{id}/analytics?days=&students_only= (teacher)
   api/admin.py          M6: /admin/users (list, create, patch role/active), /admin/usage, /admin/settings (admin only)
   analytics/stats.py    load_pairs (question ↔ answer), summarize, per_day, top_questions, not_found_questions, faq_hits
@@ -126,7 +126,8 @@ web/src/
                             StudentsProgressTable (teacher)
   components/analytics/     charts.tsx (ROUTE_STYLE colours, Stat, RouteBreakdown, DayBars — plain CSS bars), AnalyticsView
   components/admin/         UsersManager, UsageView, SettingsForm
-  components/courses/BackLink.tsx  "← back" link for inner pages
+  components/courses/CourseTabs.tsx  course header + tab bar on every course page (student / teacher tab sets)
+  components/courses/BackLink.tsx  "← back" link (only the PDF viewer pages still use it)
   lib/api-server.ts         apiGet() for Server Components (forwards cookie to FastAPI)
   lib/auth.ts               getCurrentUser(), requireRole(role) — call inside <Suspense>
   lib/api-errors.ts         backend error code → Mongolian message; safeNextPath()
@@ -174,4 +175,7 @@ browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` 
   root-only ignore rules with a leading `/` — a plain `materials/` also hid `web/src/components/materials/`.
 - **Tailwind gotcha:** arbitrary `vh` classes like `h-[75vh]` were not generated (px ones are) — use an inline
   `style={{ height: "75vh" }}`. Grid columns with long words (URLs, emails) need `min-w-0` or they overflow on phones.
+- **UI:** use the theme tokens (`bg-surface`, `text-muted`, `bg-primary`, `bg-primary-soft`…), not raw colours; keep text
+  ≥ 4.5:1 contrast (on light backgrounds use `*-700/800` shades, never `*-300`). Course pages start with `<CourseTabs>`.
+  Students never see router route labels (only the teacher's test chat, `showRoutes`).
 - Tests: one behavior per test; use fixtures `client`, `make_user`; separate `TestClient` per logged-in user.

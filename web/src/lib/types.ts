@@ -190,7 +190,13 @@ export type Flashcard = {
   page: number | null;
   box: number | null;
 };
-export type Flashcards = { cards: Flashcard[]; due_count: number; new_count: number; total: number };
+export type Flashcards = {
+  cards: Flashcard[];
+  due_count: number;
+  new_count: number;
+  total: number;
+  boxes: number[]; // cards per Leitner box 1…5
+};
 
 export type TopicProgress = {
   topic_id: number | null;

@@ -19,7 +19,7 @@ export default function UsageView({ usage }: { usage: Usage }) {
           </p>
           {limit > 0 && (
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
-              <div className={`h-full ${used >= 90 ? "bg-red-400" : used >= 70 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${used}%` }} />
+              <div className={`h-full ${used >= 90 ? "bg-red-400" : used >= 70 ? "bg-amber-400" : "bg-blue-500"}`} style={{ width: `${used}%` }} />
             </div>
           )}
         </div>

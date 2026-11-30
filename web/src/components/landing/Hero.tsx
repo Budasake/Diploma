@@ -9,11 +9,11 @@ export default function Hero() {
       <div aria-hidden className="bg-grid absolute inset-0 -z-10" />
       <div
         aria-hidden
-        className="animate-float absolute -top-40 left-[10%] -z-10 h-[420px] w-[520px] rounded-full bg-violet-600/30 blur-[120px]"
+        className="animate-float absolute -top-40 left-[10%] -z-10 h-[420px] w-[520px] rounded-full bg-sky-300/40 blur-[120px]"
       />
       <div
         aria-hidden
-        className="animate-float absolute top-40 right-[5%] -z-10 h-[360px] w-[420px] rounded-full bg-cyan-500/20 blur-[120px] [animation-delay:-5s]"
+        className="animate-float absolute top-40 right-[5%] -z-10 h-[360px] w-[420px] rounded-full bg-sky-300/40 blur-[120px] [animation-delay:-5s]"
       />
 
       <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 py-20 md:grid-cols-2 md:py-28">
@@ -39,7 +39,7 @@ export default function Hero() {
           <div className="mt-9 flex flex-wrap gap-3">
             <Link
               href="/register"
-              className="group inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-6 py-3 font-medium text-white shadow-lg shadow-violet-500/30 transition-shadow hover:shadow-violet-500/50"
+              className="group inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-6 py-3 font-medium text-white shadow-lg shadow-blue-600/20 transition-shadow hover:shadow-blue-600/30"
             >
               Эхлэх
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

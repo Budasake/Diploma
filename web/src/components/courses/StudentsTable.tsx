@@ -47,7 +47,7 @@ export default function StudentsTable({ courseId, students }: { courseId: number
               onClick={() => remove(student)}
               disabled={removing === student.id}
               aria-label={`${student.full_name}-г хасах`}
-              className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+              className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50"
             >
               <UserMinus className="h-4 w-4" />
             </button>

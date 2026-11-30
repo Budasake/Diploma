@@ -30,7 +30,7 @@ export default function StudentsProgressTable({ data }: { data: StudentsProgress
                 {s.average_percent === null ? (
                   <span className="text-muted">—</span>
                 ) : (
-                  <span className={s.average_percent >= 80 ? "text-emerald-300" : s.average_percent >= 50 ? "text-amber-300" : "text-red-300"}>
+                  <span className={s.average_percent >= 80 ? "text-blue-700" : s.average_percent >= 50 ? "text-amber-800" : "text-red-700"}>
                     {s.average_percent}%
                   </span>
                 )}

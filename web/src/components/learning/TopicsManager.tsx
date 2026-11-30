@@ -87,7 +87,7 @@ export default function TopicsManager({ courseId, topics }: { courseId: number; 
               <li key={t.id} className="p-2">
                 <form onSubmit={(e) => rename(e, t)} className="flex gap-1">
                   <input name="title" defaultValue={t.title} required maxLength={200} className={inputClass} autoFocus />
-                  <button type="submit" aria-label="Хадгалах" className="rounded-lg p-2 text-emerald-300 hover:bg-emerald-500/10">
+                  <button type="submit" aria-label="Хадгалах" className="rounded-lg p-2 text-blue-700 hover:bg-blue-500/10">
                     {busy === `edit-${t.id}` ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                   </button>
                   <button type="button" onClick={() => setEditing(null)} aria-label="Болих" className="rounded-lg p-2 text-muted hover:bg-surface-2">
@@ -142,7 +142,7 @@ function SmallButton({
       aria-label={label}
       title={label}
       className={`rounded-lg p-1.5 text-muted disabled:opacity-30 ${
-        danger ? "hover:bg-red-500/10 hover:text-red-300" : "hover:bg-surface-2 hover:text-foreground"
+        danger ? "hover:bg-red-500/10 hover:text-red-700" : "hover:bg-surface-2 hover:text-foreground"
       }`}
       {...props}
     >

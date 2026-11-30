@@ -11,7 +11,7 @@ const labels: Record<Status, string> = {
 };
 
 const dotColors: Record<Status, string> = {
-  checking: "bg-white/40",
+  checking: "bg-slate-300",
   ok: "bg-success",
   down: "bg-red-400",
 };

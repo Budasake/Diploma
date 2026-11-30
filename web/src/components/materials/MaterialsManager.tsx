@@ -218,12 +218,12 @@ export default function MaterialsManager({
                   {m.status === "ready" && ` · ${m.chunk_count} хэсэг`} · {formatDate(m.created_at)}
                 </p>
                 {m.status === "no_text" && (
-                  <p className="mt-1 text-xs text-amber-300/90">
+                  <p className="mt-1 text-xs text-amber-800">
                     Файлаас текст уншигдсангүй (скан хийсэн зураг байж магадгүй). Тексттэй хувилбарыг оруулна уу.
                   </p>
                 )}
                 {m.status === "failed" && (
-                  <p className="mt-1 text-xs text-red-300/90">
+                  <p className="mt-1 text-xs text-red-700">
                     {m.error === "interrupted"
                       ? "Сервер дахин эхэлсэн тул боловсруулалт тасарсан."
                       : "Файлыг уншихад алдаа гарлаа. Дахин боловсруулж үзнэ үү."}
@@ -265,7 +265,7 @@ export default function MaterialsManager({
                   disabled={busyId === m.id || m.status === "processing"}
                   aria-label={`${m.filename}-г устгах`}
                   title="Устгах"
-                  className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-300 disabled:opacity-50"
+                  className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50"
                 >
                   {busyId === m.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 </button>

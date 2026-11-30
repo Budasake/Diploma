@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Chat from "@/components/chat/Chat";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
@@ -40,8 +40,8 @@ async function StudentChat({
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/student/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-3 text-2xl font-bold tracking-tight">AI туслах</h1>
+      <CourseTabs course={courseRes.data} role="student" active="chat" />
+      <h1 className="sr-only">AI туслах</h1>
       <Chat
         courseId={courseRes.data.id}
         basePath={`/student/courses/${id}`}

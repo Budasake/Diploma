@@ -46,7 +46,7 @@ function StepCard({ step, index }: { step: Step; index: number }) {
         <span
           className={`flex h-10 w-10 items-center justify-center rounded-xl ${
             usesLlm
-              ? "bg-brand-gradient text-white shadow-lg shadow-violet-500/40"
+              ? "bg-brand-gradient text-white shadow-lg shadow-blue-600/25"
               : "border border-primary/30 bg-primary-soft text-primary-soft-foreground"
           }`}
         >
@@ -72,7 +72,7 @@ export default function HowItWorks() {
     <section id="how" className="relative isolate scroll-mt-16 overflow-hidden px-4 py-24">
       <div
         aria-hidden
-        className="absolute top-1/2 left-1/2 -z-10 h-[400px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-600/15 blur-[140px]"
+        className="absolute top-1/2 left-1/2 -z-10 h-[400px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-200/50 blur-[140px]"
       />
       <div className="mx-auto max-w-6xl">
         <SectionHeading

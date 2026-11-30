@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { ExternalLink, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import MessageBubble from "@/components/chat/MessageBubble";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
-import type { ChatMessage, Conversation, ConversationDetail, Route } from "@/lib/types";
+import type { ChatMessage, Citation, Conversation, ConversationDetail, Route } from "@/lib/types";
 
 const EXAMPLES = ["Энэ хичээл юуг судалдаг вэ?", "Ирц хэдэн оноотой вэ?", "Хийсвэр машин гэж юу вэ?"];
 
@@ -21,11 +21,13 @@ export default function Chat({
   basePath,
   conversations: initialConversations,
   initial,
+  showRoutes = false,
 }: {
   courseId: number;
   basePath: string; // e.g. /student/courses/3 — citations link to {basePath}/materials/…
   conversations: Conversation[];
   initial: ConversationDetail | null;
+  showRoutes?: boolean; // teacher's test chat shows which router step answered
 }) {
   const [conversations, setConversations] = useState(initialConversations);
   const [conversationId, setConversationId] = useState<number | null>(initial?.id ?? null);
@@ -33,6 +35,7 @@ export default function Chat({
   const [draft, setDraft] = useState<Draft | null>(null); // the answer being streamed
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<Citation | null>(null); // PDF page open beside the chat
   const bottomRef = useRef<HTMLDivElement>(null);
   const busy = draft !== null;
 
@@ -147,7 +150,7 @@ export default function Chat({
   }
 
   return (
-    <div className="mt-6 grid gap-6 lg:grid-cols-[16rem_1fr]">
+    <div className={`grid gap-6 lg:grid-cols-[15rem_1fr] ${source ? "xl:grid-cols-[15rem_minmax(0,1fr)_26rem]" : ""}`}>
       {/* Conversation list */}
       <aside className="hidden min-w-0 lg:block">
         <button
@@ -173,7 +176,7 @@ export default function Chat({
                 type="button"
                 onClick={() => remove(c)}
                 aria-label={`«${c.title}» яриаг устгах`}
-                className="rounded-lg p-1.5 text-muted opacity-0 group-hover:opacity-100 hover:text-red-300 focus:opacity-100"
+                className="rounded-lg p-1.5 text-muted opacity-0 group-hover:opacity-100 hover:text-red-700 focus:opacity-100"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -184,7 +187,7 @@ export default function Chat({
 
       {/* Messages + input */}
       {/* Inline height: Tailwind did not generate arbitrary vh classes here (see CLAUDE.md). */}
-      <section style={{ height: "calc(100dvh - 14rem)", minHeight: "28rem" }} className="glass flex min-w-0 flex-col rounded-2xl">
+      <section style={{ height: "calc(100dvh - 17rem)", minHeight: "28rem" }} className="glass flex min-w-0 flex-col rounded-2xl">
         <div className="flex items-center justify-between border-b border-border px-4 py-2.5 lg:hidden">
           <span className="text-sm text-muted">{conversationId ? "Яриа" : "Шинэ яриа"}</span>
           <button type="button" onClick={newConversation} className="flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
@@ -195,7 +198,7 @@ export default function Chat({
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6">
           {messages.length === 0 && !busy && (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-gradient text-white">
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-white">
                 <Sparkles className="h-6 w-6" />
               </span>
               <p className="mt-4 font-medium">Хичээлийн материалаас асуугаарай</p>
@@ -217,13 +220,14 @@ export default function Chat({
             </div>
           )}
           {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} basePath={basePath} />
+            <MessageBubble key={m.id} message={m} basePath={basePath} showRoute={showRoutes} onCite={setSource} />
           ))}
           {draft &&
             (draft.content ? (
               <MessageBubble
                 message={{ role: "assistant", content: draft.content, route: draft.route, citations: null }}
                 basePath={basePath}
+                showRoute={showRoutes}
                 streaming
               />
             ) : (
@@ -256,12 +260,50 @@ export default function Chat({
             type="submit"
             disabled={busy || !input.trim()}
             aria-label="Илгээх"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-gradient text-white disabled:opacity-50"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary text-white hover:bg-primary-hover disabled:opacity-50"
           >
             {busy ? <LoaderCircle className="h-5 w-5 animate-spin" /> : <SendHorizontal className="h-5 w-5" />}
           </button>
         </form>
       </section>
+
+      {/* The cited PDF page, beside the chat (wide screens only; elsewhere the link opens the viewer page). */}
+      {source && (
+        <aside
+          aria-label="Эх сурвалж"
+          style={{ height: "calc(100dvh - 17rem)", minHeight: "28rem" }}
+          className="glass hidden min-w-0 flex-col rounded-2xl xl:flex"
+        >
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{source.filename}</span>
+              <span className="block text-xs text-muted">{source.page}-р хуудас</span>
+            </span>
+            <a
+              href={`${basePath}/materials/${source.material_id}?page=${source.page}`}
+              aria-label="Бүтэн хуудсаар нээх"
+              title="Бүтэн хуудсаар нээх"
+              className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setSource(null)}
+              aria-label="Хаах"
+              className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <iframe
+            key={`${source.material_id}-${source.page}`}
+            src={`/api/courses/${courseId}/materials/${source.material_id}/file#page=${source.page}`}
+            title={`${source.filename}, ${source.page}-р хуудас`}
+            className="min-h-0 w-full flex-1 rounded-b-2xl bg-white"
+          />
+        </aside>
+      )}
     </div>
   );
 }

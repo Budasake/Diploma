@@ -10,7 +10,7 @@ import type { SearchResult } from "@/lib/types";
 /** Similarity 0…1 as a small bar: how close in meaning the match is. */
 function Score({ value }: { value: number }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
-  const color = value >= 0.75 ? "bg-emerald-400" : value >= 0.5 ? "bg-amber-400" : "bg-muted/60";
+  const color = value >= 0.75 ? "bg-blue-500" : value >= 0.5 ? "bg-amber-400" : "bg-muted/60";
   return (
     <span className="inline-flex shrink-0 items-center gap-2 text-xs text-muted" title="Утгын ойролцоо байдал">
       <span className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
@@ -115,7 +115,7 @@ export default function SearchTester({ courseId }: { courseId: number }) {
                       <Score value={hit.similarity} />
                     </div>
                     {hit.keyword_score > 0 && (
-                      <span className="mt-2 inline-block rounded-full bg-cyan-500/10 px-2 py-0.5 text-xs text-cyan-300">
+                      <span className="mt-2 inline-block rounded-full bg-sky-500/10 px-2 py-0.5 text-xs text-sky-700">
                         Түлхүүр үг таарсан
                       </span>
                     )}

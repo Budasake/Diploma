@@ -5,10 +5,10 @@ export default function CallToAction() {
     <section className="px-4 pb-24">
       <div className="relative isolate mx-auto max-w-5xl overflow-hidden rounded-3xl border border-primary/30 px-6 py-16 text-center">
         {/* Gradient glow background */}
-        <div aria-hidden className="absolute inset-0 -z-10 bg-brand-gradient opacity-20" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-primary-soft" />
         <div
           aria-hidden
-          className="absolute -top-24 left-1/2 -z-10 h-64 w-[600px] -translate-x-1/2 rounded-full bg-violet-500/40 blur-[100px]"
+          className="absolute -top-24 left-1/2 -z-10 h-64 w-[600px] -translate-x-1/2 rounded-full bg-sky-300/50 blur-[100px]"
         />
         <div aria-hidden className="bg-grid absolute inset-0 -z-10" />
 
@@ -21,7 +21,7 @@ export default function CallToAction() {
         <div className="mt-9 flex flex-wrap justify-center gap-3">
           <Link
             href="/register"
-            className="rounded-xl bg-white px-6 py-3 font-medium text-background transition-opacity hover:opacity-90"
+            className="rounded-xl bg-primary px-6 py-3 font-medium text-white transition-colors hover:bg-primary-hover"
           >
             Бүртгүүлэх
           </Link>

@@ -142,10 +142,10 @@ function PageText({ material, page }: { material: Material; page: number | null 
         <p className="mt-1 text-xs text-muted">AI туслах зөвхөн энэ текстээс хайна. Буруу уншигдсан бол файлаа шалгана уу.</p>
       </div>
       <div className="space-y-3 overflow-y-auto px-5 py-4">
-        {failed && <p className="text-sm text-red-300">Текстийг ачаалж чадсангүй.</p>}
+        {failed && <p className="text-sm text-red-700">Текстийг ачаалж чадсангүй.</p>}
         {!failed && chunks === null && <LoaderCircle className="h-5 w-5 animate-spin text-muted" />}
         {chunks?.length === 0 && (
-          <p className="text-sm text-amber-300/90">Энэ хуудаснаас текст олдсонгүй (зураг эсвэл хоосон хуудас).</p>
+          <p className="text-sm text-amber-800">Энэ хуудаснаас текст олдсонгүй (зураг эсвэл хоосон хуудас).</p>
         )}
         {chunks?.map((c) => (
           <div key={c.id} className="rounded-xl bg-surface-2/60 p-3">

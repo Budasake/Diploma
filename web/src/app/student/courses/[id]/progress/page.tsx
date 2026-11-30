@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import BackLink from "@/components/courses/BackLink";
+import CourseTabs from "@/components/courses/CourseTabs";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import ProgressView from "@/components/learning/ProgressView";
 import { apiGet } from "@/lib/api-server";
@@ -31,8 +31,8 @@ async function StudentProgressContent({ params }: { params: Promise<{ id: string
 
   return (
     <DashboardShell user={user}>
-      <BackLink href={`/student/courses/${id}`} label={courseRes.data.title} />
-      <h1 className="mt-4 text-3xl font-bold tracking-tight">Миний ахиц</h1>
+      <CourseTabs course={courseRes.data} role="student" active="progress" />
+      <h1 className="text-2xl font-bold tracking-tight">Миний ахиц</h1>
       <p className="mt-2 max-w-2xl text-muted">Сэдэв бүрээр сорилын оноо болон нэр томьёоны цээжлэлт.</p>
       <div className="mt-8">
         <ProgressView progress={progressRes.data} />

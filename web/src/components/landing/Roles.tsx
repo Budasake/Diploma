@@ -45,7 +45,7 @@ export default function Roles() {
               key={name}
               className="glass rounded-3xl p-6 transition-transform duration-300 hover:-translate-y-1 hover:border-primary/40"
             >
-              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-lg shadow-violet-500/30">
+              <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-gradient text-white shadow-lg shadow-blue-600/20">
                 <Icon className="h-6 w-6" />
               </span>
               <h3 className="mt-4 text-xl font-semibold">{name}</h3>

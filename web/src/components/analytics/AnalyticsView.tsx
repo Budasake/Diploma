@@ -57,7 +57,7 @@ export default function AnalyticsView({ courseId, initial }: { courseId: number;
             checked={data.students_only}
             onChange={(e) => load(data.days, e.target.checked)}
             disabled={busy}
-            className="accent-violet-500"
+            className="accent-blue-600"
           />
           Зөвхөн оюутны асуулт
         </label>
@@ -112,7 +112,7 @@ export default function AnalyticsView({ courseId, initial }: { courseId: number;
 
         <section className="glass min-w-0 rounded-2xl p-5">
           <p className="flex items-center gap-2 font-semibold">
-            <FileSearch className="h-4 w-4 text-amber-300" /> Материалд олдоогүй асуулт
+            <FileSearch className="h-4 w-4 text-amber-800" /> Материалд олдоогүй асуулт
           </p>
           <p className="mt-1 text-sm text-muted">
             Эдгээрт хариулт материалд байхгүй байна — шинэ материал эсвэл{" "}
@@ -140,7 +140,7 @@ export default function AnalyticsView({ courseId, initial }: { courseId: number;
       {data.faq_hits.length > 0 && (
         <section className="glass rounded-2xl p-5">
           <p className="flex items-center gap-2 font-semibold">
-            <HelpCircle className="h-4 w-4 text-emerald-300" /> Хамгийн их ашиглагдсан FAQ
+            <HelpCircle className="h-4 w-4 text-blue-700" /> Хамгийн их ашиглагдсан FAQ
           </p>
           <ol className="mt-3 divide-y divide-border text-sm">
             {data.faq_hits.map((f) => (

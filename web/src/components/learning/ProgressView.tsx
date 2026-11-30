@@ -62,7 +62,7 @@ function Row({ row }: { row: TopicProgress }) {
           <div className="w-48">
             <div className="relative h-2 overflow-hidden rounded-full bg-surface-2" title={`Үзсэн ${seen}%, цээжилсэн ${mastered}%`}>
               <div className="absolute inset-y-0 left-0 bg-primary/40" style={{ width: `${seen}%` }} />
-              <div className="absolute inset-y-0 left-0 bg-emerald-400" style={{ width: `${mastered}%` }} />
+              <div className="absolute inset-y-0 left-0 bg-blue-500" style={{ width: `${mastered}%` }} />
             </div>
             <p className="mt-1 text-xs text-muted">
               {row.mastered}/{row.term_count} цээжилсэн · {row.cards_seen} үзсэн

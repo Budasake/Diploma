@@ -156,7 +156,7 @@ def get_flashcards(
     course = get_visible_course(db, course_id, user)
     if topic_id is not None:
         get_topic(db, course, topic_id)
-    picked, due, new, total = cards.due_cards(
+    picked, due, new, total, boxes = cards.due_cards(
         db, course.id, user.id, topic_id, min(max(limit, 1), 50)
     )
     return FlashcardsOut(
@@ -175,6 +175,7 @@ def get_flashcards(
         due_count=due,
         new_count=new,
         total=total,
+        boxes=boxes,
     )
 
 

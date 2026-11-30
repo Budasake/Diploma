@@ -2,12 +2,12 @@ import type { DayCount, Route, RouteSummary } from "@/lib/types";
 
 /** Router steps in order, with the colour used in every chart. Green = no LLM, purple = LLM. */
 export const ROUTE_STYLE: { route: Route; label: string; className: string }[] = [
-  { route: "rule", label: "Дүрэм", className: "bg-slate-400" },
-  { route: "precomputed", label: "Багшийн баталсан", className: "bg-teal-400" },
-  { route: "faq", label: "FAQ", className: "bg-emerald-400" },
-  { route: "cache", label: "Кэш", className: "bg-cyan-400" },
+  { route: "rule", label: "Дүрэм", className: "bg-slate-300" },
+  { route: "precomputed", label: "Багшийн баталсан", className: "bg-blue-400" },
+  { route: "faq", label: "FAQ", className: "bg-blue-500" },
+  { route: "cache", label: "Кэш", className: "bg-sky-300" },
   { route: "not_found", label: "Олдсонгүй", className: "bg-amber-400" },
-  { route: "llm", label: "AI (Gemini)", className: "bg-violet-500" },
+  { route: "llm", label: "AI (Gemini)", className: "bg-blue-900" },
   { route: "error", label: "Алдаа / хязгаар", className: "bg-red-400" },
 ];
 
@@ -73,10 +73,10 @@ export function DayBars({ days }: { days: DayCount[] }) {
         <p className="font-semibold">Өдөр бүрийн асуулт</p>
         <p className="flex items-center gap-3 text-xs text-muted">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-400/70" /> AI-гүй
+            <span className="h-2 w-2 rounded-full bg-sky-300" /> AI-гүй
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-violet-500" /> AI
+            <span className="h-2 w-2 rounded-full bg-blue-900" /> AI
           </span>
         </p>
       </div>
@@ -87,8 +87,8 @@ export function DayBars({ days }: { days: DayCount[] }) {
             className="flex h-full min-w-0 flex-1 flex-col justify-end"
             title={`${d.date}: ${d.total} асуулт, ${d.llm} нь AI`}
           >
-            <div className="rounded-t-sm bg-emerald-400/70" style={{ height: `${(100 * (d.total - d.llm)) / max}%` }} />
-            <div className="bg-violet-500" style={{ height: `${(100 * d.llm) / max}%` }} />
+            <div className="rounded-t-sm bg-sky-300" style={{ height: `${(100 * (d.total - d.llm)) / max}%` }} />
+            <div className="bg-blue-900" style={{ height: `${(100 * d.llm) / max}%` }} />
           </div>
         ))}
       </div>

@@ -46,9 +46,9 @@ async function AdminDashboard() {
       <h1 className="text-3xl font-bold tracking-tight">Админ самбар</h1>
       <p className="mt-2 text-muted">Системийн хэрэглэгч, AI ашиглалт, тохиргоог удирдана.</p>
       {u && u.summary.total > 0 && (
-        <p className="mt-6 max-w-2xl rounded-2xl border border-emerald-400/20 bg-emerald-500/5 px-5 py-4 text-sm">
+        <p className="mt-6 max-w-2xl rounded-2xl border border-blue-400/30 bg-blue-500/5 px-5 py-4 text-sm">
           Сүүлийн 7 хоногт асуултын{" "}
-          <span className="font-semibold text-emerald-300">{Math.round((100 * u.summary.without_llm) / u.summary.total)}%</span>-д
+          <span className="font-semibold text-blue-700">{Math.round((100 * u.summary.without_llm) / u.summary.total)}%</span>-д
           AI дуудалгүйгээр (FAQ, кэш, багшийн баталсан агуулга…) хариулсан.
         </p>
       )}

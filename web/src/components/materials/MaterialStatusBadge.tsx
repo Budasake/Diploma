@@ -3,9 +3,9 @@ import type { MaterialStatus } from "@/lib/types";
 
 const styles: Record<MaterialStatus, { label: string; className: string }> = {
   processing: { label: "Боловсруулж байна", className: "bg-primary-soft text-primary-soft-foreground" },
-  ready: { label: "Бэлэн", className: "bg-emerald-500/10 text-emerald-300" },
-  no_text: { label: "Текст олдсонгүй", className: "bg-amber-500/10 text-amber-300" },
-  failed: { label: "Алдаа гарсан", className: "bg-red-500/10 text-red-300" },
+  ready: { label: "Бэлэн", className: "bg-blue-500/10 text-blue-700" },
+  no_text: { label: "Текст олдсонгүй", className: "bg-amber-500/10 text-amber-800" },
+  failed: { label: "Алдаа гарсан", className: "bg-red-500/10 text-red-700" },
 };
 
 const icons = {

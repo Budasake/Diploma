@@ -39,7 +39,7 @@ export default function JoinCodeCard({ courseId, joinCode }: { courseId: number;
         <button
           type="button"
           onClick={copy}
-          className="inline-flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm hover:bg-white/15"
+          className="inline-flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm hover:bg-primary-soft"
         >
           {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
           {copied ? "Хуулсан" : "Хуулах"}

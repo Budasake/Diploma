@@ -168,6 +168,26 @@ that might also answer were counted as misses); a bigger set comes in M7. While 
 often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
 "not found" although the right passage was #1).
 
+## UI redesign — "Bright study" (1 Dec 2026)
+Built from the approved mockups (design canvas «AI Туслах — шинэ UI mockup»): light, mostly light blue, mobile-first.
+- Theme: new tokens in `web/src/app/globals.css` (light-blue background `#EEF5FF`, white cards, primary `#1F6FE5`,
+  text contrast ≥ 4.5:1); fonts Inter (body), Manrope (headings), JetBrains Mono (code). Dark-theme pale colours
+  (`*-300`) were mapped to readable `*-700/800`; green "success" became blue, amber stays for warnings.
+- `components/courses/CourseTabs.tsx`: every course page has one header with tabs instead of "← back" pages.
+  Student: Чат · Материал · Хураангуй · Сорил · Флэшкарт · Ахиц. Teacher: Тойм · Материал · AI ноорог · FAQ ·
+  Анализ · Оюутнууд · Турших.
+- Student home: «Өнөөдөр давтах N карт», «Сүүлийн яриа», «Сүүлийн сорил» + course cards with a progress bar.
+- Teacher «Тойм»: this week (AI-free %, questions, students, quiz average, route bar), «Анхаарах зүйлс» (drafts
+  waiting, top not-found question, a question the AI answered repeatedly → «FAQ болгох»), setup checklist (4 steps).
+  New «Материал» tab (files + topics + test search); «Оюутнууд» = progress table + roster.
+- Chat: students no longer see route labels (teacher's «Турших» still does); on wide screens a citation opens the
+  PDF page in a side panel instead of leaving the chat.
+- Quiz: big options + a 1…N question grid. Flashcards: new card, «Мэдэхгүй / Мэднэ (N хоногийн дараа)», «Миний
+  хайрцагнууд» Leitner box chart — `GET /flashcards` now also returns `boxes` (cards per box 1…5).
+- Checked in a headless browser with real data (desktop + phone); 181 backend tests, lint, build, tsc pass.
+- Not done yet (from the brainstorm): richer chat answers (formatting, code blocks, diagrams, follow-up buttons,
+  practice question under the answer); thesis screenshots in `docs/diagrams/ui/` still show the old dark UI.
+
 ## M6 — analytics + admin (30 Nov 2026)
 **Idea:** the router already logs every answer (route, latency, tokens). M6 turns that log into pages: the teacher
 sees what students ask and what is missing; the admin sees the whole system's AI cost and can cap it.
