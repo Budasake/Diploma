@@ -7,7 +7,7 @@ import FormAlert from "@/components/auth/FormAlert";
 import MaterialStatusBadge from "@/components/materials/MaterialStatusBadge";
 import { NETWORK_ERROR, errorMessageFrom, messageForCode } from "@/lib/api-errors";
 import { formatDate, formatSize } from "@/lib/format";
-import type { Material } from "@/lib/types";
+import type { Material, Topic } from "@/lib/types";
 
 const MAX_MB = 50;
 const ALLOWED = ["pdf", "docx"];
@@ -22,9 +22,11 @@ type Upload = { key: string; name: string; progress: number };
 export default function MaterialsManager({
   courseId,
   initialMaterials,
+  topics = [],
 }: {
   courseId: number;
   initialMaterials: Material[];
+  topics?: Topic[];
 }) {
   const [materials, setMaterials] = useState(initialMaterials);
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -107,6 +109,23 @@ export default function MaterialsManager({
     e.preventDefault();
     setDragging(false);
     handleFiles(e.dataTransfer.files);
+  }
+
+  /** Put a file in a topic (or take it out). */
+  async function setTopic(material: Material, value: string) {
+    const topicId = value ? Number(value) : null;
+    setErrors([]);
+    try {
+      const res = await fetch(`${listUrl}/${material.id}/topic`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic_id: topicId }),
+      });
+      if (!res.ok) setErrors([await errorMessageFrom(res)]);
+      else setMaterials((ms) => ms.map((m) => (m.id === material.id ? { ...m, topic_id: topicId } : m)));
+    } catch {
+      setErrors([NETWORK_ERROR]);
+    }
   }
 
   async function act(material: Material, action: "delete" | "reprocess") {
@@ -211,6 +230,21 @@ export default function MaterialsManager({
                   </p>
                 )}
               </div>
+              {topics.length > 0 && (
+                <select
+                  value={m.topic_id ?? ""}
+                  onChange={(e) => setTopic(m, e.target.value)}
+                  aria-label={`${m.filename}-ийн сэдэв`}
+                  className="max-w-40 min-w-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs outline-none focus:border-primary"
+                >
+                  <option value="">Сэдэвгүй</option>
+                  {topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </select>
+              )}
               <MaterialStatusBadge status={m.status} />
               <div className="flex items-center">
                 {(m.status === "failed" || m.status === "no_text") && (

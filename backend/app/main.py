@@ -13,8 +13,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.ai import drafts as ai_drafts
 from app.ai import embeddings
-from app.api import auth, chat, courses, faq, health, materials, search
+from app.api import auth, chat, courses, drafts, faq, health, learning, materials, search, topics
 from app.core.config import get_settings
 from app.ingest.pipeline import fail_interrupted_jobs
 
@@ -25,6 +26,7 @@ settings = get_settings()
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Background jobs don't survive a restart; mark unfinished ones as failed.
     fail_interrupted_jobs()
+    ai_drafts.fail_interrupted_jobs()
     # Load the embedding model now (a few seconds) instead of during the first question.
     threading.Thread(target=embeddings.get_model, daemon=True).start()
     yield
@@ -49,3 +51,6 @@ app.include_router(materials.router, prefix="/api")
 app.include_router(faq.router, prefix="/api")
 app.include_router(search.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
+app.include_router(drafts.router, prefix="/api")
+app.include_router(topics.router, prefix="/api")
+app.include_router(learning.router, prefix="/api")

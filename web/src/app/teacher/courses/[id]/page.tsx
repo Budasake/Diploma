@@ -2,15 +2,16 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronRight, HelpCircle, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronRight, FileCheck, HelpCircle, Search, Sparkles } from "lucide-react";
 import DeleteCourseButton from "@/components/courses/DeleteCourseButton";
 import JoinCodeCard from "@/components/courses/JoinCodeCard";
 import StudentsTable from "@/components/courses/StudentsTable";
+import TopicsManager from "@/components/learning/TopicsManager";
 import MaterialsManager from "@/components/materials/MaterialsManager";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
-import type { Course, FaqItem, Material, Student } from "@/lib/types";
+import type { Course, Drafts, FaqItem, Material, Student, Topic } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Хичээл · AI Сургалтын Туслах" };
 
@@ -27,17 +28,22 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
 
-  const [courseRes, studentsRes, materialsRes, faqRes] = await Promise.all([
+  const [courseRes, studentsRes, materialsRes, faqRes, draftsRes, topicsRes] = await Promise.all([
     apiGet<Course>(`/api/courses/${id}`),
     apiGet<Student[]>(`/api/courses/${id}/students`),
     apiGet<Material[]>(`/api/courses/${id}/materials`),
     apiGet<FaqItem[]>(`/api/courses/${id}/faq`),
+    apiGet<Drafts>(`/api/courses/${id}/drafts?review_status=draft`),
+    apiGet<Topic[]>(`/api/courses/${id}/topics`),
   ]);
   if (!courseRes.ok) notFound();
   const course = courseRes.data;
   const students = studentsRes.ok ? studentsRes.data : [];
   const materials = materialsRes.ok ? materialsRes.data : [];
   const faqCount = faqRes.ok ? faqRes.data.length : 0;
+  const topics = topicsRes.ok ? topicsRes.data : [];
+  const d = draftsRes.ok ? draftsRes.data : null;
+  const draftCount = d ? d.summaries.length + d.glossary.length + d.quiz.length : 0;
 
   return (
     <DashboardShell user={user}>
@@ -60,7 +66,13 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
           <p className="mb-4 text-sm text-muted">
             AI туслах зөвхөн энд оруулсан файлуудаас хариулт хайна.
           </p>
-          <MaterialsManager courseId={course.id} initialMaterials={materials} />
+          <MaterialsManager courseId={course.id} initialMaterials={materials} topics={topics} />
+
+          <h2 className="mt-8 mb-1 text-lg font-semibold">Сэдэв</h2>
+          <p className="mb-4 text-sm text-muted">
+            Материалаа сэдвээр бүлэглэвэл оюутан сэдэв бүрээр сорил өгч, флэшкарт давтаж, ахицаа харна.
+          </p>
+          <TopicsManager courseId={course.id} topics={topics} />
         </section>
 
         <div className="space-y-6">
@@ -71,6 +83,18 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
               icon={<HelpCircle className="h-4 w-4" />}
               title="Түгээмэл асуулт"
               text={faqCount > 0 ? `${faqCount} асуулт` : "Word файлаас оруулах"}
+            />
+            <NavRow
+              href={`/teacher/courses/${course.id}/drafts`}
+              icon={<FileCheck className="h-4 w-4" />}
+              title="AI ноорог"
+              text={draftCount > 0 ? `${draftCount} ноорог шалгах` : "Хураангуй, нэр томьёо, сорил"}
+            />
+            <NavRow
+              href={`/teacher/courses/${course.id}/progress`}
+              icon={<BarChart3 className="h-4 w-4" />}
+              title="Оюутны ахиц"
+              text="Сорилын оноо, нэр томьёоны давтлага"
             />
             <NavRow
               href={`/teacher/courses/${course.id}/chat`}

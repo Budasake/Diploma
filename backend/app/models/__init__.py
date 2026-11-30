@@ -2,7 +2,16 @@
 
 from app.models.chat import CachedAnswer, Conversation, Message, MessageRole, Route
 from app.models.course import Course, Enrollment
+from app.models.draft import (
+    GenerationJob,
+    GlossaryTerm,
+    JobStatus,
+    QuizQuestion,
+    ReviewStatus,
+    Summary,
+)
 from app.models.faq import FaqItem
+from app.models.learning import FlashcardReview, QuizAnswer, QuizAttempt, Topic
 from app.models.material import Chunk, Material, MaterialStatus
 from app.models.user import User, UserRole
 
@@ -16,6 +25,16 @@ __all__ = [
     "Course",
     "Enrollment",
     "FaqItem",
+    "FlashcardReview",
+    "QuizAnswer",
+    "QuizAttempt",
+    "Topic",
+    "GenerationJob",
+    "GlossaryTerm",
+    "JobStatus",
+    "QuizQuestion",
+    "ReviewStatus",
+    "Summary",
     "Material",
     "MaterialStatus",
     "User",

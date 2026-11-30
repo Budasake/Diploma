@@ -5,6 +5,7 @@ Every question tries the cheap steps first and stops at the first one that can
 answer. The LLM is the *last* resort, not the default:
 
     1. rules       small talk ("сайн уу", "баярлалаа")            no AI at all
+   1b. precomputed teacher-approved summary / glossary term (M4)  drafted once by AI, approved
     2. faq         teacher's FAQ question means the same          teacher's own answer
     3. cache       the same question was answered before          saved LLM answer
     4. not_found   no passage in the materials is relevant        honest "not found"
@@ -23,6 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.ai.llm import ChatTurn
+from app.ai.precomputed import answer_from_approved
 from app.ai.prompt import Source, build_question_turn, system_prompt
 from app.ai.retrieval import HybridResult, embed_query, search_faq, search_hybrid
 from app.ai.rules import match_rule
@@ -111,6 +113,10 @@ def route_question(
     # 1. Rules: small talk.
     if (reply := match_rule(question)) is not None:
         return RoutedAnswer(Route.rule, reply)
+
+    # 1b. Content the teacher approved: «3-р лекцийн хураангуй», «X гэж юу вэ?».
+    if (ready := answer_from_approved(db, course.id, question)) is not None:
+        return RoutedAnswer(Route.precomputed, ready.text, ready.citations, score=ready.score)
 
     vector = embed_query(question)
     # A follow-up ("дэлгэрэнгүй тайлбарла") refers to the previous message, so it is

@@ -1,6 +1,6 @@
 # Project plan & progress
 
-*Last updated: 22 Nov 2026 — update the table when a milestone finishes.*
+*Last updated: 30 Nov 2026 — update the table when a milestone finishes.*
 
 ## Goal
 A web platform where teachers upload course materials and students get **source-cited answers from those materials**,
@@ -19,15 +19,17 @@ student, teacher, admin. Thesis evaluation compares it with the old Telegram bot
 | M2c FAQ + viewer | Import Асуулт/Хариулт DOCX into `faq_items`; open PDF at a page; teacher test search | ✅ done |
 | M3 Smart chat | Retrieval + answer router + Gemini `generate()` + SSE streaming + citations + chat UI + route logging | ✅ done |
 | M3b Hybrid search | Keyword (trigram, rare words weigh more) + vector search combined; keyword-aware gate | ✅ done |
-| **M4 Precompute & review** | One-time Gemini drafts (summary, glossary, quiz questions) per material → teacher review queue | ⏭️ **next** |
-| M5 Learning | Quizzes, flashcards, topic pages, progress | ⬜ |
-| M6 Analytics & admin | Top questions, "not found" gaps, LLM-call share; admin user management, usage | ⬜ |
+| Design docs | Full-concept (M0–M8) architecture + UML diagrams, UI screenshots — see "Design docs" below | ✅ done |
+| M4 Precompute & review | Teacher-started one-time Gemini drafts (summary, glossary, quiz questions) per material → review queue → `route = precomputed` | ✅ done |
+| M5 Learning | Topics, quizzes, flashcards (Leitner), progress — from approved M4 content, no LLM | ✅ done |
+| **M6 Analytics & admin** | Top questions, "not found" gaps, LLM-call share; admin user management, usage | ⏭️ **next** |
 | M7 Evaluation | ~50-question gold set; old bot vs new: LLM-call rate, latency, citation accuracy, correctness | ⬜ |
 | M8 Deploy + thesis | Hosted frontend/API/Postgres; thesis in LaTeX (MUST Overleaf template) | ⬜ (thesis in parallel) |
 
 ## Answer router (M3, `backend/app/ai/router.py`)
 Each step stops at the first answer; the step is logged in `messages.route`:
-1. **Intent rules** (no AI): greetings/thanks, "quiz me", "summarize lecture N", glossary "X гэж юу вэ".
+1. **Intent rules** (no AI): 1a greetings/thanks (`rule`); 1b "lab2-ийн хураангуй", glossary "X гэж юу вэ" →
+   teacher-approved drafts (`precomputed`, M4); "Надад сорил өгөөч" / "quiz me" → points to the quiz page (M5).
 2. **Teacher FAQ**: embedding similarity against approved FAQ items.
 3. **Semantic answer cache**: same course + material version; numbers in the question must match; follow-ups skip it.
 4. **Retrieval gate**: no chunk above threshold → "not in the course materials" (no LLM).
@@ -166,6 +168,114 @@ that might also answer were counted as misses); a bigger set comes in M7. While 
 often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
 "not found" although the right passage was #1).
 
+## M5 — topics, quizzes, flashcards, progress (30 Nov 2026)
+**Idea:** turn the approved M4 content into practice. Nothing here calls the LLM — the quiz questions and terms were
+written once by Gemini and checked by the teacher, so they can be reused by every student for free.
+
+**What was built**
+- Tables (migration 009): `topics` (+ `materials.topic_id`, ON DELETE SET NULL), `quiz_attempts` (student, course,
+  topic or none, the picked `question_ids`, score/total, finished_at), `quiz_answers` (chosen option, correct?),
+  `flashcard_reviews` (student × term, unique; Leitner `box` 1–5, `next_review_at`, review count).
+- `backend/app/learning/quiz.py`: `build_quiz()` picks random approved questions of ready files (whole course or one
+  topic); `grade()` scores on the server — `correct_index` is never sent before submitting; out-of-range answers
+  count as skipped; a question deleted later keeps the score.
+- `backend/app/learning/flashcards.py`: Leitner boxes — «Мэднэ» → next box, due again after 0/1/3/7/16 days
+  (box 1–5); «Мэдэхгүй» → box 1, due now (repeated in the same session). Box 4–5 = "mastered".
+- API `backend/app/api/topics.py`: topics CRUD (students can list), `PATCH /materials/{mid}/topic`.
+  `backend/app/api/learning.py`: `POST /quiz` (start; 409 `no_quiz_questions`), `POST /quiz/{id}/submit` (409
+  `quiz_finished`; others' attempts 404), `GET /quiz/attempts`, `GET /flashcards?topic_id=` (due cards first, then
+  new), `POST /flashcards/{term_id}/review`, `GET /progress` (own, per topic + total), `GET /progress/students`
+  (teacher: attempts, average %, cards seen / mastered, last activity).
+- Router step 1b: a message that is only a quiz request («Надад сорил өгөөч», «quiz me») → `precomputed` reply with
+  the number of approved questions, pointing to the quiz page. «Тест хэзээ болох вэ?» is NOT a request (goes to FAQ).
+- UI: teacher course page — topics manager (add, rename, reorder, delete) and a topic dropdown per file; «Оюутны ахиц»
+  page. Student course page — Сорил / Флэшкарт / Миний ахиц cards; quiz (topic + 5/10/20 questions, one at a time,
+  results with right answers, explanation and PDF page link, history); flashcards (flip, Мэднэ / Мэдэхгүй, topic
+  filter); progress (mastered terms, best/last quiz %, cards due today, per topic).
+- Tests: 160 passing (17 new in `tests/test_learning.py`).
+
+**Checked with real data** (lab2.pdf + 25-page lecture in two topics, real Gemini drafts approved): 10-question quiz
+taken in the browser → 5/10 graded, each answer with explanation and source page; 3 flashcards answered → known cards
+left the queue, the unknown one came back; student and teacher progress pages showed the same numbers; «Надад сорил
+өгөөч» in chat → `precomputed`, «10 сорилын асуулт». Phone layout checked.
+
+**Known limits:** quiz questions are multiple choice only; topics are a flat list (no sub-topics); progress is per
+course and topic, not per week/date (time series could come with M6 analytics).
+
+## M4 — AI drafts + teacher review (30 Nov 2026)
+**Idea:** call Gemini **once per material** (when the teacher asks), not once per question. The teacher checks the
+drafts; only approved ones reach students and the router. One LLM call is then shared by every student.
+
+**What was built**
+- Tables (migration 008): `generation_jobs` (status running/done/failed, error, model, tokens, pages used — the cost
+  log), `summaries`, `glossary_terms` (with an embedding of the term), `quiz_questions` (4 options, correct index,
+  explanation, page). All three have `review_status` draft/approved/rejected + who/when reviewed, and `course_id`
+  copied from the material (like `chunks`). New route value `precomputed` in `answer_route`.
+- `backend/app/ai/drafts.py` — DraftGenerator: re-reads the file as pages with `[Хуудас N]` markers; files longer
+  than `DRAFT_MAX_CHARS` (80k chars ≈ 25k tokens) are **sampled evenly** across all pages; one Gemini call in JSON
+  mode with a **JSON schema** (without it Gemini once wrapped the object in a list) and a 180 s limit; more terms /
+  questions for bigger files. Code checks every item: page numbers that don't exist → None, quiz questions need 4
+  different options and a valid answer, duplicate terms dropped, options **shuffled** (models put the right answer
+  first). Regenerating replaces drafts/rejected items but keeps approved ones.
+- `llm.generate_json()` — same model plan (fallback, retry) as the chat, JSON output, longer timeout.
+- API `backend/app/api/drafts.py`: `POST /courses/{id}/materials/{mid}/drafts` (202, background job; 409
+  `material_not_ready` / `drafts_running`), `GET /courses/{id}/drafts` (newest job per file + all items, filter by
+  material/status), `PATCH /summaries|glossary|quiz/{id}` (edit + approve/reject; approving a new summary retires the
+  old one; editing a term re-embeds it), `POST …/drafts/approve-all`, `GET /courses/{id}/study` (students: approved
+  summaries + glossary of ready files, quiz count). Server restart marks running jobs `failed: interrupted`.
+- Router step 1b `backend/app/ai/precomputed.py` (before the FAQ): summary requests pick the material by file-name
+  words/numbers («lab2-ийн хураангуй», «Lecture 2 хураангуй»), list the summaries when none is named, and go on to the
+  normal steps for a topic («Монголын түүхийн хураангуй»). «X гэж юу вэ? / What is X? / X-ийн тодорхойлолт» match an
+  approved term exactly (also the name in brackets: «Хувьсагч (variable)») or by meaning ≥ `GLOSSARY_THRESHOLD` 0.85.
+  Answer = definition + citation (file, page), badge «Багшийн баталсан». Drafts are never used.
+- UI: teacher «AI ноорог» page (`/teacher/courses/[id]/drafts`: file list with waiting counts, generate/regenerate,
+  job status + tokens, polling while running, approve / edit-and-approve / reject per item, approve all, page links to
+  check the source); course page nav row with the draft count. Student «Хураангуй ба нэр томьёо» page
+  (`/student/courses/[id]/study`, glossary filter, page links).
+- Tests: 143 passing (22 new in `tests/test_drafts.py`, fake Gemini).
+
+**Measured with real Gemini (`gemini-3.5-flash`, F.CSM101 files):**
+
+| File | Time | Tokens (in + out) | Drafts |
+|---|---|---|---|
+| lab2.pdf (4 pages) | ~30 s | 4,287 + 1,957 | summary, 6 terms, 6 questions — all page numbers valid |
+| Compiler Semantic Foundations.pdf (25 pages) | ~15 s | 6,011 + 2,643 | summary, 10 terms, 5 questions, pages 4–21 |
+
+Quality: Mongolian text with English terms in brackets, sensible distractors, correct answers spread over A–D after
+shuffling. Chat check: «Палиндром гэж юу вэ?», «Parser гэж юу вэ», «Хураангуй», «lab2-ийн хураангуй өгөөч» →
+`precomputed` (no LLM); «Монголын түүхийн хураангуй» → `not_found`; an unapproved term → normal LLM route.
+
+**Known limits:** sampling means a 574-page book gets drafts from ~80 spread pages, not every chapter (per-chapter
+drafts could come with topics in M5); summary matching relies on file names (topic names in M5 will help); approving
+is per item — the teacher should still read before «Бүгдийг батлах».
+
+## Design docs & thesis figures (30 Nov 2026)
+Diagrams show the **whole planned system (M0–M8)**; the M4–M8 parts are a proposed design — when a milestone is
+built and differs, update the diagram (or the code) so they match.
+- `docs/architecture.md` — 15 technical diagrams (English, Mermaid): context, deployment, layers, components, use
+  cases, ER, login, upload + drafts, answer router, chat SSE, hybrid search, page map, security, material states,
+  draft review states. Images: `docs/diagrams/NN-name.png|svg`.
+- `docs/uml.md` — thesis figures in the style of the two example theses, Mongolian captions: ch.2 analysis
+  (2.1–2.3 use cases per actor, 2.4 analysis class, 2.5–2.6 sequences, 2.7 activity), ch.3 design (3.1 architecture,
+  3.2 design class, 3.3–3.7 sequences, 3.8 router activity, 3.9 DB schema, 3.10 deployment), 3.11–3.22 UI screenshots.
+  Images: `docs/diagrams/uml/`; hand-drawn ones come from `docs/diagrams/uml/src/usecase.py` and `architecture.py`
+  (`python3 <script>` writes the SVG; convert to PNG in a browser or via mermaid.live-style export).
+- `docs/diagrams/ui/` — 12 screenshots of the built system (2880 px wide); M4–M6 pages still need thesis screenshots.
+
+**Design decisions fixed by the diagrams (for M4–M8):**
+- AI drafts are **started by the teacher** («AI ноорог үүсгэх») after a material is `ready`, run as a background
+  `generation_jobs` row, saved with `review_status = draft`; only `approved` rows reach students, quizzes, flashcards
+  and the router's `precomputed` step. Rejected drafts can be regenerated.
+- New route value `precomputed`; `messages.route` = rule | precomputed | faq | cache | not_found | llm | error.
+- Database grows to **18 tables**: + `topics` (and `materials.topic_id`), `generation_jobs`, `summaries`,
+  `glossary_terms`, `quiz_questions`, `quiz_attempts`, `quiz_answers`, `flashcard_reviews` (Leitner box,
+  `next_review_at`), `system_settings` (e.g. daily LLM limit).
+- New routers/services: `drafts` (DraftGenerator), `topics`, `quizzes` + `flashcards` (learning service, graded on
+  the server), `analytics` + `admin` (routes, tokens, "not found" gaps, user roles/deactivation).
+- Only two places call Gemini: the answer router's LLM step and the DraftGenerator.
+- Deployment (M8): Vercel (Next.js) → Docker FastAPI (embedding model inside) → hosted Postgres + pgvector, persistent
+  disk for uploads; GitHub Actions CI deploys both. Exact providers chosen in M8.
+
 ## Key decisions
 - Local Postgres.app now; move to a hosted Postgres when deploying (same engine, only the URL changes).
 - Gemini free tier: rate-limited and may use prompts for training → no personal student data in prompts; mention in thesis.
@@ -177,4 +287,6 @@ often busy (503) and the free quota ran out (429) — the fallback `flash-lite` 
 - Structure follows the MUST template (as in the two example theses): Introduction → Ch.1 research (similar systems,
   survey) → Ch.2 analysis (requirements, MoSCoW, use cases, diagrams) → Ch.3 design & implementation (architecture,
   ERD, UI, testing + RTM) → **evaluation of the AI** (the part neither example had) → conclusion.
-- Take screenshots after each milestone (landing, login, teacher course page, join code, student list, …).
+- Screenshots: M0–M3b done (`docs/diagrams/ui/`); take new ones after M4–M6 (draft review, quiz, flashcards,
+  analytics, admin) and add them to `docs/uml.md`.
+- Figure 3.2 (design class diagram) is very wide → landscape page in the thesis.

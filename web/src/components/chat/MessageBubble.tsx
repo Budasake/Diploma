@@ -1,11 +1,12 @@
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, BookOpen, Database, FileSearch, HelpCircle, MessageCircle, Sparkles } from "lucide-react";
+import { AlertTriangle, BadgeCheck, BookOpen, Database, FileSearch, HelpCircle, MessageCircle, Sparkles } from "lucide-react";
 import type { ChatMessage, Citation, Route } from "@/lib/types";
 
 /** How each router step is shown to the student — the answer's "source of truth". */
 const ROUTES: Record<Route, { label: string; icon: ReactNode; className: string }> = {
   rule: { label: "Шууд хариулт", icon: <MessageCircle className="h-3 w-3" />, className: "text-muted" },
+  precomputed: { label: "Багшийн баталсан", icon: <BadgeCheck className="h-3 w-3" />, className: "text-emerald-300" },
   faq: { label: "Багшийн хариулт", icon: <HelpCircle className="h-3 w-3" />, className: "text-emerald-300" },
   cache: { label: "Өмнө хариулсан", icon: <Database className="h-3 w-3" />, className: "text-cyan-300" },
   not_found: { label: "Материалд олдсонгүй", icon: <FileSearch className="h-3 w-3" />, className: "text-amber-300" },

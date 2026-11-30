@@ -12,6 +12,7 @@ class MaterialOut(BaseModel):
 
     id: int
     course_id: int
+    topic_id: int | None
     filename: str
     file_type: str
     size_bytes: int

@@ -52,6 +52,13 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash"
     gemini_fallback_model: str = "gemini-3.5-flash-lite"
     llm_timeout_seconds: int = 45  # then the fallback model is tried
+    # M4 drafts: one long JSON answer per material (summary + glossary + quiz).
+    draft_timeout_seconds: int = 180
+    # Long files are sampled down to about this many characters before asking for drafts
+    # (~25k tokens; keeps one request well inside the free tier's per-minute token limit).
+    draft_max_chars: int = 80_000
+    # Router step 1b: «X гэж юу вэ?» uses an approved glossary term when X means this close.
+    glossary_threshold: float = 0.85
 
     # Answer router thresholds (cosine similarity, 0…1). Measured on F.CSM101 in M2c;
     # see docs/PLAN.md. Tuned further in the evaluation (M7).

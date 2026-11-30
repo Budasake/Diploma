@@ -37,6 +37,7 @@ class Route(StrEnum):
     """Which step of the answer router produced the answer."""
 
     rule = "rule"  # 1. intent rules (greeting, thanks, help) — no AI
+    precomputed = "precomputed"  # 1b. teacher-approved summary / glossary (M4) — no LLM
     faq = "faq"  # 2. teacher's FAQ — no LLM
     cache = "cache"  # 3. same question answered before — no LLM
     not_found = "not_found"  # 4. nothing relevant in the materials — no LLM

@@ -9,6 +9,8 @@ genuinely new questions, then caches the answer. Citations are built in code fro
 The old Telegram bot prototype (`AI_Must`, separate repo, outside this folder) is the "before" baseline for evaluation.
 
 Roadmap and progress: **`docs/PLAN.md`** (keep it updated when a milestone finishes).
+Design: **`docs/architecture.md`** (15 technical diagrams) and **`docs/uml.md`** (thesis UML figures, Mongolian captions)
+describe the **whole planned system M0–M8** — follow them when building M4–M8 (table names, routes, endpoints).
 
 ## Working rules
 - **Never `git commit` or `git push`.** The user commits and pushes themself. Finish work, then list changed files.
@@ -19,6 +21,8 @@ Roadmap and progress: **`docs/PLAN.md`** (keep it updated when a milestone finis
 - Verify changes: backend `uv run pytest` + `uv run ruff check .`; frontend `npx tsc --noEmit` (after a build),
   `npm run lint`, `npm run build`; then check the flow in the browser. Delete any test users/data you create in `diploma`.
 - Secrets live only in `backend/.env` (git-ignored). Never print or commit keys.
+- When a milestone changes the design (new table, route, endpoint, page), update the matching diagrams in
+  `docs/architecture.md` / `docs/uml.md` and re-export their images in `docs/diagrams/` (keep the two docs consistent).
 
 ## Stack
 | Part | Tech |
@@ -50,7 +54,9 @@ backend/app/
   core/security.py      hash_password/verify_password (Argon2), create/decode_access_token (JWT)
   models/               user.py (User, UserRole), course.py (Course, Enrollment), material.py (Material, MaterialStatus,
                         Chunk with vector(384) + HNSW index), faq.py (FaqItem with question embedding),
-                        chat.py (Conversation, Message with route/citations/latency/tokens, CachedAnswer, Route)
+                        chat.py (Conversation, Message with route/citations/latency/tokens, CachedAnswer, Route),
+                        draft.py (GenerationJob, Summary, GlossaryTerm, QuizQuestion, ReviewStatus, JobStatus),
+                        learning.py (Topic, QuizAttempt, QuizAnswer, FlashcardReview); Material.topic_id
                         — import new models in models/__init__.py
   schemas/              Pydantic request/response models (auth.py, course.py, material.py, faq.py incl. search, chat.py)
   api/deps.py           DbSession, CurrentUser, require_role(...)
@@ -64,6 +70,12 @@ backend/app/
   api/search.py         GET /courses/{id}/search?q= (teacher test search: FAQ + chunks with similarity)
   api/chat.py           POST /courses/{id}/chat → SSE stream (meta, route, delta…, done; heartbeat comments);
                         conversations list/detail/delete (own only)
+  api/drafts.py         M4: POST materials/{mid}/drafts (202 job), GET drafts, PATCH summaries|glossary|quiz/{id}
+                        (edit, approve/reject), POST …/drafts/approve-all, GET /study (students: approved only)
+  api/topics.py         M5: topics CRUD, PATCH materials/{mid}/topic
+  api/learning.py       M5: POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
+                        POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
+  learning/             quiz.py (build_quiz, grade — server-side), flashcards.py (Leitner boxes, due_cards)
   ingest/               faq.py (Асуулт/Хариулт DOCX → FaqEntry list); parse.py (pypdf/python-docx → pages,
                         legacy Mongolian font fix) → chunking.py (~600 chars, 100 overlap, per page)
                         → pipeline.py process_material() (embed + store, sets status); files in backend/data/uploads
@@ -72,22 +84,28 @@ backend/app/
   ai/retrieval.py       embed_query(), search_faq(), search_chunks() (meaning), search_keywords() (pg_trgm, IDF),
                         search_hybrid() → HybridResult(hits, best_similarity); 0.5·meaning + 0.5·keyword
   ai/rules.py           step 1: small-talk replies (whole message must be greeting/thanks/bye/help)
-  ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1–4) or LLMPlan (step 5);
+  ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1, 1b, 2–4) or LLMPlan (step 5);
                         passes_gate(): meaning ≥ 0.50, or ≥ 0.40 + a keyword match
   ai/prompt.py          system prompt, numbered passages, [n] → citations built in code
-  ai/llm.py             stream_chat() — Gemini (thinking off, fallback model on 429/503/timeout, retry without
+  ai/precomputed.py     step 1b: «…хураангуй» / «X гэж юу вэ?» / «сорил өгөөч» → approved content (no LLM)
+  ai/drafts.py          M4 DraftGenerator: run_job() (background), material_text() (sampling), parse_drafts() (checks),
+                        SCHEMA (Gemini structured output), save_drafts() (keeps approved)
+  ai/llm.py             stream_chat(), generate_json() (drafts, JSON schema) — Gemini (thinking off, fallback model on 429/503/timeout, retry without
                         "thinking off" on 400); pluggable
   scripts/create_user.py
   scripts/eval_retrieval.py   hit@k / MRR on backend/eval/retrieval_gold.json (--mode vector|hybrid)
 backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 004 materials+chunks, 005 faq_items, 006 chat tables,
-                            007 pg_trgm + GIN trigram index on lower(chunks.text)
+                            007 pg_trgm + GIN trigram index on lower(chunks.text), 008 AI drafts + generation_jobs
+                            + `precomputed` route value, 009 topics + quizzes + flashcards
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
-                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm.py (FakeLLM, fake Gemini client)
+                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning.py (FakeLLM, fake Gemini client)
 web/src/
   app/page.tsx              landing page (components/landing/*, animated ChatPreview)
   app/(auth)/login|register login/register pages (components/auth/*)
-  app/student|teacher|admin dashboards; student|teacher/courses/[id] course pages
+  app/student|teacher|admin dashboards; student|teacher/courses/[id] course pages;
+                            teacher/courses/[id]/drafts (review), …/progress (students); student/courses/[id]/study,
+                            …/quiz, …/flashcards, …/progress
   components/dashboard/     DashboardShell (top bar + logout), ComingSoonCards
   components/courses/       CourseCard, CreateCourseForm, JoinCodeCard, JoinCourseForm, StudentsTable, DeleteCourseButton
   components/materials/     MaterialsManager (teacher: drag-drop, XHR upload progress, polls while processing),
@@ -95,6 +113,10 @@ web/src/
   components/faq/           FaqManager (teacher: import/add/edit/delete), FaqList (student, grouped + filter)
   components/search/        SearchTester (teacher test search)
   components/chat/          Chat (SSE reader, conversation list), MessageBubble (route badge, [n] links, citation chips)
+  components/drafts/        DraftReview (teacher: generate, poll while running, approve / edit / reject, approve all)
+  components/study/         StudyView (student: approved summaries + glossary with filter)
+  components/learning/      TopicsManager (teacher), QuizRunner, FlashcardDeck, ProgressView (student),
+                            StudentsProgressTable (teacher)
   components/courses/BackLink.tsx  "← back" link for inner pages
   lib/api-server.ts         apiGet() for Server Components (forwards cookie to FastAPI)
   lib/auth.ts               getCurrentUser(), requireRole(role) — call inside <Suspense>
@@ -102,6 +124,18 @@ web/src/
   lib/types.ts              User, Course, Student, Material, Chunk, FaqItem, SearchResult, groupFaq(), materialFileUrl(), …
   proxy.ts                  optimistic redirect to /login for /student|/teacher|/admin without cookie
 ```
+
+## Docs & diagrams
+```
+docs/PLAN.md            milestones, what was built + measurements per milestone, design decisions for M4–M8
+docs/architecture.md    15 Mermaid technical diagrams (English); each block has <!-- file: NN-name --> = image name
+docs/uml.md             thesis figures 2.1–2.7, 3.1–3.22 (Mermaid + hand-drawn); <!-- file: X.Y-name --> markers
+docs/diagrams/          NN-name.png|svg (technical), uml/ (thesis figures + src/usecase.py, src/architecture.py), ui/ (screenshots)
+docs/file-reading.md, languages.md, m2-summary.md   explanations for the thesis/defense
+```
+Mermaid gotchas: a label starting with "1. " becomes a markdown list (use "Step 1 ·" / "Алхам 1:"); a `;` ends a
+sequence-diagram message; avoid emoji (break text width in PNG export). Export: render with mermaid@11.4.1 in a
+browser → SVG → canvas at 3× → PNG (or mermaid.live → Actions → PNG/SVG).
 
 ## Patterns to follow
 - **New table:** model in `app/models/` → import in `models/__init__.py` → `uv run alembic revision --autogenerate -m "..."`
@@ -116,8 +150,13 @@ web/src/
 - **Streaming (SSE) gotchas:** keep `Cache-Control: no-cache, no-transform` (else Next.js gzips and buffers the
   whole stream) and the 5 s heartbeat (Next.js proxy drops silent connections; `proxyTimeout` in next.config.ts).
   Test streaming with `curl --compressed` — plain curl hides the gzip problem.
-- **Router thresholds** live in `core/config.py` (faq 0.75, cache 0.92, gate 0.50 / 0.40+keyword) — measured, see
+- **Router thresholds** live in `core/config.py` (faq 0.75, cache 0.92, gate 0.50 / 0.40+keyword, glossary 0.85) — measured, see
   docs/PLAN.md. Re-run `app.scripts.eval_retrieval` after changing search.
+- **AI drafts:** only `review_status = approved` rows may reach students or the router. Gemini output is never trusted:
+  pages are checked against `page_count`, items validated in `parse_drafts()`. Give Gemini a JSON schema for JSON
+  answers (without one it once returned `[{...}]`).
+- **Quizzes:** never send `correct_index` to a student before submit; grade in `learning/quiz.py`. Quiz questions and
+  flashcards come only from approved M4 items of `ready` materials (`approved_questions_query`, `approved_terms_query`).
 - **Trigram index needs fresh statistics:** after loading lots of chunks run `ANALYZE chunks;` or PostgreSQL may
   scan instead of using the index (~700 ms instead of ~15 ms).
 - **Git ignore gotcha:** the teacher's real course files live in `/materials/` (root, git-ignored). Always write

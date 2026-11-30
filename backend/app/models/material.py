@@ -41,6 +41,10 @@ class Material(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
     uploaded_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # M5: the topic this file belongs to (None = not grouped yet).
+    topic_id: Mapped[int | None] = mapped_column(
+        ForeignKey("topics.id", ondelete="SET NULL"), index=True
+    )
 
     # Name shown to people (the original file name) and where the file is stored on disk.
     filename: Mapped[str] = mapped_column(String(255))

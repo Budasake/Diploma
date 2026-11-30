@@ -33,6 +33,7 @@ select = ["E", "F", "I", "UP", "B"]
 # Mongolian prompt / reply texts: long lines read better than split sentences.
 "app/ai/prompt.py" = ["E501"]
 "app/ai/rules.py" = ["E501"]
+"app/ai/drafts.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

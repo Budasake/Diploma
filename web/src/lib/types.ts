@@ -34,6 +34,7 @@ export type MaterialStatus = "processing" | "ready" | "no_text" | "failed";
 export type Material = {
   id: number;
   course_id: number;
+  topic_id: number | null;
   filename: string;
   file_type: "pdf" | "docx";
   size_bytes: number;
@@ -80,7 +81,7 @@ export type SearchResult = {
   }[];
 };
 
-export type Route = "rule" | "faq" | "cache" | "not_found" | "llm" | "error";
+export type Route = "rule" | "precomputed" | "faq" | "cache" | "not_found" | "llm" | "error";
 
 export type Citation = { n: number; material_id: number; filename: string; page: number | null };
 
@@ -96,6 +97,129 @@ export type ChatMessage = {
 
 export type Conversation = { id: number; title: string; created_at: string; updated_at: string };
 export type ConversationDetail = Conversation & { messages: ChatMessage[] };
+
+// ---------- M4: AI drafts and teacher review ----------
+
+export type ReviewStatus = "draft" | "approved" | "rejected";
+
+/** One "write drafts for this material" run (matches the backend's JobOut). */
+export type DraftJob = {
+  id: number;
+  material_id: number;
+  status: "running" | "done" | "failed";
+  error: string | null;
+  llm_model: string | null;
+  prompt_tokens: number | null;
+  output_tokens: number | null;
+  pages_used: number | null;
+  created_at: string;
+  finished_at: string | null;
+};
+
+type Reviewed = { id: number; material_id: number; review_status: ReviewStatus; reviewed_at: string | null; updated_at: string };
+export type DraftSummary = Reviewed & { content: string };
+export type DraftTerm = Reviewed & { term: string; definition: string; page: number | null };
+export type DraftQuiz = Reviewed & {
+  question: string;
+  options: string[];
+  correct_index: number;
+  explanation: string | null;
+  page: number | null;
+};
+
+export type Drafts = { jobs: DraftJob[]; summaries: DraftSummary[]; glossary: DraftTerm[]; quiz: DraftQuiz[] };
+
+/** What students see: approved content only (matches StudyOut). */
+export type Study = {
+  summaries: { material_id: number; filename: string; topic_id: number | null; content: string }[];
+  glossary: {
+    id: number;
+    material_id: number;
+    filename: string;
+    topic_id: number | null;
+    term: string;
+    definition: string;
+    page: number | null;
+  }[];
+  quiz_count: number;
+};
+
+// ---------- M5: topics, quizzes, flashcards, progress ----------
+
+export type Topic = { id: number; title: string; position: number };
+
+export type QuizStart = {
+  attempt_id: number;
+  topic_id: number | null;
+  questions: { id: number; question: string; options: string[] }[];
+};
+
+export type QuizResult = {
+  attempt_id: number;
+  score: number;
+  total: number;
+  items: {
+    question_id: number;
+    question: string | null;
+    options: string[];
+    chosen_index: number | null;
+    correct_index: number | null;
+    is_correct: boolean;
+    explanation: string | null;
+    material_id: number | null;
+    filename: string | null;
+    page: number | null;
+  }[];
+};
+
+export type QuizAttempt = {
+  id: number;
+  topic_id: number | null;
+  topic_title: string | null;
+  score: number;
+  total: number;
+  finished_at: string;
+};
+
+export type Flashcard = {
+  term_id: number;
+  term: string;
+  definition: string;
+  material_id: number;
+  filename: string;
+  page: number | null;
+  box: number | null;
+};
+export type Flashcards = { cards: Flashcard[]; due_count: number; new_count: number; total: number };
+
+export type TopicProgress = {
+  topic_id: number | null;
+  title: string;
+  term_count: number;
+  cards_seen: number;
+  mastered: number;
+  due_now: number;
+  quiz_count: number;
+  attempts: number;
+  best_percent: number | null;
+  last_percent: number | null;
+};
+export type Progress = { topics: TopicProgress[]; total: TopicProgress };
+
+export type StudentsProgress = {
+  term_count: number;
+  quiz_count: number;
+  students: {
+    student_id: number;
+    full_name: string;
+    email: string;
+    attempts: number;
+    average_percent: number | null;
+    cards_seen: number;
+    mastered: number;
+    last_activity: string | null;
+  }[];
+};
 
 /** Group FAQ items by category, keeping their order. */
 export function groupFaq(items: FaqItem[]): [string, FaqItem[]][] {

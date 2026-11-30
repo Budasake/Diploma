@@ -2,8 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronRight, ListChecks, Sparkles } from "lucide-react";
-import ComingSoonCards from "@/components/dashboard/ComingSoonCards";
+import { ArrowLeft, BarChart3, BookOpen, ChevronRight, Layers, ListChecks, Sparkles } from "lucide-react";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import FaqList from "@/components/faq/FaqList";
 import StudentMaterialList from "@/components/materials/StudentMaterialList";
@@ -61,6 +60,26 @@ async function StudentCourse({ params }: { params: Promise<{ id: string }> }) {
         <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
       </Link>
 
+      <Link
+        href={`/student/courses/${course.id}/study`}
+        className="glass mt-4 flex items-center gap-4 rounded-2xl p-5 transition-colors hover:bg-surface-2/60"
+      >
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/30 bg-primary-soft text-primary-soft-foreground">
+          <BookOpen className="h-6 w-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">Хураангуй ба нэр томьёо</span>
+          <span className="block text-sm text-muted">Багшийн баталсан товч агуулга, нэр томьёоны тайлбар.</span>
+        </span>
+        <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
+      </Link>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <StudyCard href={`/student/courses/${course.id}/quiz`} icon={<ListChecks className="h-5 w-5" />} title="Сорил" text="Өөрийгөө шалгах" />
+        <StudyCard href={`/student/courses/${course.id}/flashcards`} icon={<Layers className="h-5 w-5" />} title="Флэшкарт" text="Нэр томьёо цээжлэх" />
+        <StudyCard href={`/student/courses/${course.id}/progress`} icon={<BarChart3 className="h-5 w-5" />} title="Миний ахиц" text="Сэдэв бүрээр" />
+      </div>
+
       <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_24rem]">
         <section className="min-w-0">
           <h2 className="mb-3 text-lg font-semibold">
@@ -76,11 +95,21 @@ async function StudentCourse({ params }: { params: Promise<{ id: string }> }) {
         </section>
       </div>
 
-      <ComingSoonCards
-        items={[
-          { icon: ListChecks, title: "Сорил", text: "Багшийн баталсан тестээр давтах." },
-        ]}
-      />
     </DashboardShell>
+  );
+}
+
+function StudyCard({ href, icon, title, text }: { href: string; icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <Link href={href} className="glass flex items-center gap-3 rounded-2xl p-4 transition-colors hover:bg-surface-2/60">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary-soft-foreground">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">{title}</span>
+        <span className="block text-sm text-muted">{text}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted" />
+    </Link>
   );
 }
