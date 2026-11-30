@@ -445,7 +445,7 @@ sequenceDiagram
     D-->>F: user + password_hash
     F->>F: verify Argon2 hash
     alt wrong password or account deactivated by admin
-        F-->>B: 401 "invalid_credentials" / 403 "inactive"
+        F-->>B: 401 "invalid_credentials" / 403 "inactive_user"
     else correct
         F->>F: create JWT (sub=user id, role, 7 days)
         F-->>B: 200 user + Set-Cookie access_token<br/>(httpOnly, SameSite=Lax, Secure in production)
@@ -514,7 +514,9 @@ flowchart TD
     R3 -- no --> R4["Hybrid search (meaning + keywords)"]
     R4 --> G{"Step 4 · Gate<br/>meaning ≥ 0.50<br/>or ≥ 0.40 + keyword?"}
     G -- no --> A4["«Материалд олдсонгүй»<br/><b>route=not_found</b> · ~59 ms<br/>(shown to teacher as a gap)"]
-    G -- yes --> L["Step 5 · Gemini with top-5 passages<br/>[n] markers → citations in code<br/><b>route=llm</b> · 4–25 s"]
+    G -- yes --> LIM{"Daily LLM limit reached?<br/>(admin setting, system_settings)"}
+    LIM -- yes --> A5["«Today's AI limit is used up»<br/><b>route=error</b> · FAQ etc. still work"]
+    LIM -- no --> L["Step 5 · Gemini with top-5 passages<br/>[n] markers → citations in code<br/><b>route=llm</b> · 4–25 s"]
     L --> C["Save to answer cache<br/>(not for follow-ups)"]
 
     style A1 fill:#1f6f4a,color:#fff
@@ -522,6 +524,7 @@ flowchart TD
     style A2 fill:#1f6f4a,color:#fff
     style A3 fill:#1f6f4a,color:#fff
     style A4 fill:#7a5a14,color:#fff
+    style A5 fill:#7a2a2a,color:#fff
     style L fill:#5b2a86,color:#fff
 ```
 

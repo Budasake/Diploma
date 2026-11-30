@@ -18,7 +18,7 @@ Each figure has a short Mongolian description you can adapt for the text under t
 | Answer router (rule → FAQ → cache → gate → LLM), streaming chat, citations, hybrid search | M3–M3b | ✅ built |
 | AI drafts (summary, glossary, quiz questions) + teacher review queue; router step 1b answers from approved content (`route = precomputed`) | M4 | ✅ built |
 | Topics, quizzes + attempts, flashcards (Leitner boxes), student progress | M5 | ✅ built |
-| Teacher analytics (top questions, not-found gaps, LLM share), admin users / AI usage / settings | M6 | ⬜ planned |
+| Teacher analytics (top questions, not-found gaps, LLM share), admin users / AI usage / settings | M6 | ✅ built |
 | Hosted deployment + CI | M8 | ⬜ planned |
 
 When a milestone is built, check that the code matches these diagrams (names of tables, endpoints, pages) and
@@ -837,13 +837,16 @@ flowchart TD
     r3 -- Үгүй --> hy(Hybrid хайлт:<br/>утга + түлхүүр үг)
     hy --> r4{Алхам 4: Утга ≥ 0.50, эсвэл<br/>≥ 0.40 + түлхүүр үг?}
     r4 -- Үгүй --> a4(«Материалд олдсонгүй»<br/>route = not_found)
-    r4 -- Тийм --> a5(Алхам 5: Gemini + 5 хэсэг<br/>route = llm)
+    r4 -- Тийм --> lim{Өдрийн AI хязгаар<br/>дууссан уу?}
+    lim -- Тийм --> a6(«Өнөөдрийн хязгаар дууссан»<br/>route = error)
+    lim -- Үгүй --> a5(Алхам 5: Gemini + 5 хэсэг<br/>route = llm)
     a5 --> c(Ишлэл үүсгэж, кэшэд хадгалах)
     a1 --> e(((" ")))
     a1b --> e
     a2 --> e
     a3 --> e
     a4 --> e
+    a6 --> e
     c --> e
 
     classDef act fill:#BFE3F7,stroke:#1F5F8B,color:#000
@@ -851,9 +854,9 @@ flowchart TD
     classDef warn fill:#FCE9C4,stroke:#C98A1B,color:#000
     classDef llm fill:#E2D4F7,stroke:#7B4FD0,color:#000
     classDef node0 fill:#000,stroke:#000,color:#000
-    class q,emb,hy,c,r1,r1b,fu,r2,r3,r4 act
+    class q,emb,hy,c,r1,r1b,fu,r2,r3,r4,lim act
     class a1,a1b,a2,a3 ok
-    class a4 warn
+    class a4,a6 warn
     class a5 llm
     class start,e node0
 ```

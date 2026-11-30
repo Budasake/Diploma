@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BarChart3, ChevronRight, FileCheck, HelpCircle, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, BarChart3, ChevronRight, FileCheck, HelpCircle, PieChart, Search, Sparkles } from "lucide-react";
 import DeleteCourseButton from "@/components/courses/DeleteCourseButton";
 import JoinCodeCard from "@/components/courses/JoinCodeCard";
 import StudentsTable from "@/components/courses/StudentsTable";
@@ -95,6 +95,12 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
               icon={<BarChart3 className="h-4 w-4" />}
               title="Оюутны ахиц"
               text="Сорилын оноо, нэр томьёоны давтлага"
+            />
+            <NavRow
+              href={`/teacher/courses/${course.id}/analytics`}
+              icon={<PieChart className="h-4 w-4" />}
+              title="Асуултын анализ"
+              text="Түгээмэл асуулт, олдоогүй асуулт, AI-н хувь"
             />
             <NavRow
               href={`/teacher/courses/${course.id}/chat`}

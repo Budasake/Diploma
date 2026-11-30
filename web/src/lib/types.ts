@@ -221,6 +221,62 @@ export type StudentsProgress = {
   }[];
 };
 
+// ---------- M6: analytics and admin ----------
+
+export type RouteSummary = {
+  total: number;
+  by_route: Record<Route, number>;
+  avg_latency_ms: Partial<Record<Route, number>>;
+  llm_calls: number;
+  without_llm: number;
+  llm_share: number | null;
+  prompt_tokens: number;
+  output_tokens: number;
+};
+export type DayCount = { date: string; total: number; llm: number };
+export type DraftUsage = { jobs: number; prompt_tokens: number; output_tokens: number };
+
+export type CourseAnalytics = {
+  days: number;
+  students_only: boolean;
+  summary: RouteSummary;
+  per_day: DayCount[];
+  top_questions: { question: string; count: number; routes: Partial<Record<Route, number>> }[];
+  not_found: { question: string; count: number; last_asked: string }[];
+  faq_hits: { faq_item_id: number; question: string; count: number }[];
+  drafts: DraftUsage;
+};
+
+export type AdminUser = {
+  id: number;
+  email: string;
+  full_name: string;
+  role: Role;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type Usage = {
+  days: number;
+  summary: RouteSummary;
+  per_day: DayCount[];
+  courses: {
+    course_id: number;
+    title: string;
+    teacher_name: string;
+    questions: number;
+    llm_calls: number;
+    llm_share: number | null;
+    tokens: number;
+    draft_jobs: number;
+  }[];
+  drafts: DraftUsage;
+  today: { llm_calls: number; limit: number };
+  users: { student: number; teacher: number; admin: number; inactive: number };
+};
+
+export type SystemSettings = { daily_llm_limit: number; registration_open: boolean };
+
 /** Group FAQ items by category, keeping their order. */
 export function groupFaq(items: FaqItem[]): [string, FaqItem[]][] {
   const groups = new Map<string, FaqItem[]>();

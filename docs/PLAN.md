@@ -22,8 +22,8 @@ student, teacher, admin. Thesis evaluation compares it with the old Telegram bot
 | Design docs | Full-concept (M0–M8) architecture + UML diagrams, UI screenshots — see "Design docs" below | ✅ done |
 | M4 Precompute & review | Teacher-started one-time Gemini drafts (summary, glossary, quiz questions) per material → review queue → `route = precomputed` | ✅ done |
 | M5 Learning | Topics, quizzes, flashcards (Leitner), progress — from approved M4 content, no LLM | ✅ done |
-| **M6 Analytics & admin** | Top questions, "not found" gaps, LLM-call share; admin user management, usage | ⏭️ **next** |
-| M7 Evaluation | ~50-question gold set; old bot vs new: LLM-call rate, latency, citation accuracy, correctness | ⬜ |
+| M6 Analytics & admin | Teacher analytics (routes, top questions, gaps, tokens); admin users, AI usage, settings, daily LLM limit | ✅ done |
+| **M7 Evaluation** | ~50-question gold set; old bot vs new: LLM-call rate, latency, citation accuracy, correctness | ⏭️ **next** |
 | M8 Deploy + thesis | Hosted frontend/API/Postgres; thesis in LaTeX (MUST Overleaf template) | ⬜ (thesis in parallel) |
 
 ## Answer router (M3, `backend/app/ai/router.py`)
@@ -167,6 +167,42 @@ The 2 off-topic questions that pass share a word with the syllabus; Gemini then 
 that might also answer were counted as misses); a bigger set comes in M7. While testing, the main Gemini model was
 often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
 "not found" although the right passage was #1).
+
+## M6 — analytics + admin (30 Nov 2026)
+**Idea:** the router already logs every answer (route, latency, tokens). M6 turns that log into pages: the teacher
+sees what students ask and what is missing; the admin sees the whole system's AI cost and can cap it.
+
+**What was built**
+- Table `system_settings` (migration 010; the 18th table): key → JSON value. Keys and defaults live in
+  `backend/app/core/system_settings.py`: `daily_llm_limit` (500; 0 = none) and `registration_open` (true).
+- **Daily LLM limit:** "today" = since midnight Ulaanbaatar time; counted = chat answers with `route = llm` + draft
+  jobs started. When reached: the chat answers `route = error` with «өнөөдрийн хязгаар дууссан» (no Gemini call; FAQ,
+  cache, approved content keep working) and `POST …/drafts` returns 429 `llm_limit_reached`.
+- **Registration switch:** `registration_open = false` → `POST /auth/register` returns 403 `registration_closed`.
+- `backend/app/analytics/stats.py`: pairs each answer with its question; `summarize()` (count and average latency per
+  route, LLM share, answered-without-LLM, tokens), `per_day()` (local days, no gaps), `top_questions()` (same question
+  regardless of case/punctuation), `not_found_questions()` (gaps), `faq_hits()`, `draft_usage()`.
+- API: `GET /courses/{id}/analytics?days=&students_only=` (teacher/admin; by default only students' questions, so
+  the teacher trying the chat doesn't skew it). `/admin/*` (admins only, 403 otherwise): `GET/POST /admin/users`
+  (search, role filter, create any role), `PATCH /admin/users/{id}` (role, active, name; an admin can't demote or
+  deactivate themself — 409 `cannot_change_self`; a deactivated user is logged out at the next request),
+  `GET /admin/usage?days=` (everyone's questions, per course, per day, drafts, today vs limit, user counts),
+  `GET/PATCH /admin/settings` (validated; 422 `invalid_setting`).
+- UI: teacher «Асуултын анализ» page (7/30/90 days, students-only switch, stat cards, route bar with average times,
+  questions per day with the AI part, top questions with route dots, "not found" list with a link to the FAQ page,
+  most-used FAQ). Admin dashboard (cards + "X% answered without AI"), «Хэрэглэгчид» (search, filter, create, role
+  select, active toggle), «AI ашиглалт» (today vs limit meter, routes, per day, per course), «Тохиргоо».
+  Charts are plain HTML/CSS bars (no chart library).
+- Tests: 181 passing (21 new in `tests/test_admin.py`).
+
+**Checked with real data** (lab2.pdf + the real 85-question FAQ, real Gemini): 10 student questions → analytics
+showed faq 4, not_found 2, rule 1, cache 1, llm 1, error 1 → **80% answered without the LLM**; the three spellings of
+«ирц хэдэн оноотой вэ» were grouped as one top question; the off-topic question appeared as a gap. Limit set to
+today's count (5) → the next new question got the limit reply. In the admin UI a teacher account was created and then
+deactivated. Phone layout checked (fixed the users search bar, which collapsed on small screens).
+
+**Known limits:** the admin can't open a teacher's course pages from the UI (the API allows it; pages require the
+teacher role); usage shows tokens, not money (Gemini free tier); per-day charts only, no hourly view.
 
 ## M5 — topics, quizzes, flashcards, progress (30 Nov 2026)
 **Idea:** turn the approved M4 content into practice. Nothing here calls the LLM — the quiz questions and terms were

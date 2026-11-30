@@ -31,6 +31,7 @@ from app.ai.router import LLMPlan, RoutedAnswer, route_question
 from app.api.courses import get_visible_course
 from app.api.deps import CurrentUser, DbSession
 from app.core.db import SessionLocal
+from app.core.system_settings import llm_limit_reached
 from app.models import (
     CachedAnswer,
     Conversation,
@@ -49,6 +50,11 @@ router = APIRouter(prefix="/courses/{course_id}", tags=["chat"])
 LLM_FAILED_REPLY = (
     "Уучлаарай, AI туслах одоогоор хариулж чадсангүй (сервер завгүй байна). "
     "Түр хүлээгээд дахин асууна уу."
+)
+LLM_LIMIT_REPLY = (
+    "Уучлаарай, өнөөдрийн AI ашиглалтын хязгаар дууссан тул шинэ асуултад AI "
+    "хариулж чадахгүй байна. Багшийн FAQ, хураангуй, нэр томьёо ашиглах боломжтой. "
+    "Маргааш дахин оролдоно уу."
 )
 _HISTORY_MESSAGES = 4  # previous messages the LLM sees (2 questions + 2 answers)
 HEARTBEAT_SECONDS = 5.0
@@ -125,6 +131,10 @@ def _answer_stream(
             except Exception:
                 log.exception("router failed")
                 plan = RoutedAnswer(Route.error, LLM_FAILED_REPLY)
+
+            # Daily LLM limit (admin setting): protect the free-tier quota.
+            if isinstance(plan, LLMPlan) and llm_limit_reached(db):
+                plan = RoutedAnswer(Route.error, LLM_LIMIT_REPLY, score=plan.score)
 
             if isinstance(plan, RoutedAnswer):
                 message.route = plan.route

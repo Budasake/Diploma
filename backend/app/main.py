@@ -15,7 +15,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.ai import drafts as ai_drafts
 from app.ai import embeddings
-from app.api import auth, chat, courses, drafts, faq, health, learning, materials, search, topics
+from app.api import (
+    admin,
+    analytics,
+    auth,
+    chat,
+    courses,
+    drafts,
+    faq,
+    health,
+    learning,
+    materials,
+    search,
+    topics,
+)
 from app.core.config import get_settings
 from app.ingest.pipeline import fail_interrupted_jobs
 
@@ -54,3 +67,5 @@ app.include_router(chat.router, prefix="/api")
 app.include_router(drafts.router, prefix="/api")
 app.include_router(topics.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")

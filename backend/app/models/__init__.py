@@ -13,6 +13,7 @@ from app.models.draft import (
 from app.models.faq import FaqItem
 from app.models.learning import FlashcardReview, QuizAnswer, QuizAttempt, Topic
 from app.models.material import Chunk, Material, MaterialStatus
+from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "Summary",
     "Material",
     "MaterialStatus",
+    "SystemSetting",
     "User",
     "UserRole",
 ]

@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.core.security import create_access_token, hash_password, verify_password
+from app.core.system_settings import get_setting
 from app.models import User, UserRole
 from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
 
@@ -42,6 +43,8 @@ def _set_login_cookie(response: Response, user: User) -> None:
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(data: RegisterRequest, response: Response, db: DbSession) -> User:
     """Create a student account and log in. Teachers/admins are created by an admin."""
+    if not get_setting(db, "registration_open"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="registration_closed")
     if db.scalar(select(User.id).where(User.email == data.email)) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="email_taken")
 

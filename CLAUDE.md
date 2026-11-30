@@ -52,11 +52,14 @@ backend/app/
   core/config.py        settings from .env (DATABASE_URL, SECRET_KEY ≥32 chars, GEMINI_*, LLM_PROVIDER, UPLOAD_DIR, MAX_UPLOAD_MB)
   core/db.py            engine, get_db(), Base
   core/security.py      hash_password/verify_password (Argon2), create/decode_access_token (JWT)
+  core/system_settings.py  admin settings (SPECS: daily_llm_limit, registration_open), get_setting(),
+                        llm_calls_today() / llm_limit_reached() (Ulaanbaatar day; chat llm answers + draft jobs)
   models/               user.py (User, UserRole), course.py (Course, Enrollment), material.py (Material, MaterialStatus,
                         Chunk with vector(384) + HNSW index), faq.py (FaqItem with question embedding),
                         chat.py (Conversation, Message with route/citations/latency/tokens, CachedAnswer, Route),
                         draft.py (GenerationJob, Summary, GlossaryTerm, QuizQuestion, ReviewStatus, JobStatus),
-                        learning.py (Topic, QuizAttempt, QuizAnswer, FlashcardReview); Material.topic_id
+                        learning.py (Topic, QuizAttempt, QuizAnswer, FlashcardReview); Material.topic_id,
+                        setting.py (SystemSetting key → JSON value)
                         — import new models in models/__init__.py
   schemas/              Pydantic request/response models (auth.py, course.py, material.py, faq.py incl. search, chat.py)
   api/deps.py           DbSession, CurrentUser, require_role(...)
@@ -76,6 +79,9 @@ backend/app/
   api/learning.py       M5: POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
                         POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
   learning/             quiz.py (build_quiz, grade — server-side), flashcards.py (Leitner boxes, due_cards)
+  api/analytics.py      M6: GET /courses/{id}/analytics?days=&students_only= (teacher)
+  api/admin.py          M6: /admin/users (list, create, patch role/active), /admin/usage, /admin/settings (admin only)
+  analytics/stats.py    load_pairs (question ↔ answer), summarize, per_day, top_questions, not_found_questions, faq_hits
   ingest/               faq.py (Асуулт/Хариулт DOCX → FaqEntry list); parse.py (pypdf/python-docx → pages,
                         legacy Mongolian font fix) → chunking.py (~600 chars, 100 overlap, per page)
                         → pipeline.py process_material() (embed + store, sets status); files in backend/data/uploads
@@ -96,17 +102,18 @@ backend/app/
   scripts/eval_retrieval.py   hit@k / MRR on backend/eval/retrieval_gold.json (--mode vector|hybrid)
 backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 004 materials+chunks, 005 faq_items, 006 chat tables,
                             007 pg_trgm + GIN trigram index on lower(chunks.text), 008 AI drafts + generation_jobs
-                            + `precomputed` route value, 009 topics + quizzes + flashcards
+                            + `precomputed` route value, 009 topics + quizzes + flashcards,
+                            010 system_settings
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
-                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning.py (FakeLLM, fake Gemini client)
+                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin.py (FakeLLM, fake Gemini client)
 web/src/
   app/page.tsx              landing page (components/landing/*, animated ChatPreview)
   app/(auth)/login|register login/register pages (components/auth/*)
   app/student|teacher|admin dashboards; student|teacher/courses/[id] course pages;
                             teacher/courses/[id]/drafts (review), …/progress (students); student/courses/[id]/study,
-                            …/quiz, …/flashcards, …/progress
-  components/dashboard/     DashboardShell (top bar + logout), ComingSoonCards
+                            …/quiz, …/flashcards, …/progress; teacher/courses/[id]/analytics; admin, admin/users|usage|settings
+  components/dashboard/     DashboardShell (top bar + logout)
   components/courses/       CourseCard, CreateCourseForm, JoinCodeCard, JoinCourseForm, StudentsTable, DeleteCourseButton
   components/materials/     MaterialsManager (teacher: drag-drop, XHR upload progress, polls while processing),
                             StudentMaterialList, MaterialStatusBadge, MaterialViewer (PDF at ?page=N + teacher text panel)
@@ -117,6 +124,8 @@ web/src/
   components/study/         StudyView (student: approved summaries + glossary with filter)
   components/learning/      TopicsManager (teacher), QuizRunner, FlashcardDeck, ProgressView (student),
                             StudentsProgressTable (teacher)
+  components/analytics/     charts.tsx (ROUTE_STYLE colours, Stat, RouteBreakdown, DayBars — plain CSS bars), AnalyticsView
+  components/admin/         UsersManager, UsageView, SettingsForm
   components/courses/BackLink.tsx  "← back" link for inner pages
   lib/api-server.ts         apiGet() for Server Components (forwards cookie to FastAPI)
   lib/auth.ts               getCurrentUser(), requireRole(role) — call inside <Suspense>
@@ -135,7 +144,7 @@ docs/file-reading.md, languages.md, m2-summary.md   explanations for the thesis/
 ```
 Mermaid gotchas: a label starting with "1. " becomes a markdown list (use "Step 1 ·" / "Алхам 1:"); a `;` ends a
 sequence-diagram message; avoid emoji (break text width in PNG export). Export: render with mermaid@11.4.1 in a
-browser → SVG → canvas at 3× → PNG (or mermaid.live → Actions → PNG/SVG).
+browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` (README there), or mermaid.live → Actions.
 
 ## Patterns to follow
 - **New table:** model in `app/models/` → import in `models/__init__.py` → `uv run alembic revision --autogenerate -m "..."`
@@ -157,6 +166,8 @@ browser → SVG → canvas at 3× → PNG (or mermaid.live → Actions → PNG/S
   answers (without one it once returned `[{...}]`).
 - **Quizzes:** never send `correct_index` to a student before submit; grade in `learning/quiz.py`. Quiz questions and
   flashcards come only from approved M4 items of `ready` materials (`approved_questions_query`, `approved_terms_query`).
+- **LLM cost guard:** every new Gemini call path must check `llm_limit_reached(db)` first (chat and drafts do).
+  Analytics count only students' questions by default; admin usage counts everyone.
 - **Trigram index needs fresh statistics:** after loading lots of chunks run `ANALYZE chunks;` or PostgreSQL may
   scan instead of using the index (~700 ms instead of ~15 ms).
 - **Git ignore gotcha:** the teacher's real course files live in `/materials/` (root, git-ignored). Always write

@@ -16,6 +16,7 @@ from app.ai import embeddings
 from app.ai.drafts import run_job
 from app.api.courses import get_managed_course, get_visible_course
 from app.api.deps import CurrentUser, DbSession
+from app.core.system_settings import llm_limit_reached
 from app.models import (
     Course,
     GenerationJob,
@@ -111,6 +112,8 @@ def generate_drafts(
     )
     if running is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="drafts_running")
+    if llm_limit_reached(db):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail="llm_limit_reached")
     job = GenerationJob(material_id=material.id, created_by_id=user.id)
     db.add(job)
     db.commit()
