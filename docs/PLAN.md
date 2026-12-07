@@ -23,6 +23,7 @@ student, teacher, admin. Thesis evaluation compares it with the old Telegram bot
 | M4 Precompute & review | Teacher-started one-time Gemini drafts (summary, glossary, quiz questions) per material → review queue → `route = precomputed` | ✅ done |
 | M5 Learning | Topics, quizzes, flashcards (Leitner), progress — from approved M4 content, no LLM | ✅ done |
 | M6 Analytics & admin | Teacher analytics (routes, top questions, gaps, tokens); admin users, AI usage, settings, daily LLM limit | ✅ done |
+| M6f Cloud database + file storage | Neon Postgres, uploads in a private Neon bucket | ✅ done |
 | M6e No duplicate drafts | Generating again adds only new terms / questions, never a 2nd summary | ✅ done |
 | M6d Richer chat answers | Markdown (lists, tables, code), mermaid diagrams, follow-up buttons + «Өөрийгөө шалгах» question, all without extra LLM calls | ✅ done |
 | M6c Sign-up: role + organization | Students and teachers sign up themselves and pick an organization from the admin's list | ✅ done |
@@ -171,6 +172,20 @@ The 2 off-topic questions that pass share a word with the syllabus; Gemini then 
 that might also answer were counted as misses); a bigger set comes in M7. While testing, the main Gemini model was
 often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
 "not found" although the right passage was #1).
+
+## M6f — Neon: cloud database and file storage (8 Dec 2026)
+- Neon project `icy-thunder-35516933` (Singapore, branch `production`) linked with the `neon` CLI (`npx neon@latest`,
+  `.neon` + `.env.local` in the repo root, both git-ignored). `backend/.env` uses its direct (unpooled) URL with
+  `postgresql+psycopg://`; `alembic upgrade head` built the schema; the admin + 42 test accounts were copied over.
+- Uploads: `app/core/storage.py` — `LocalStorage` (disk) or `S3Storage` (boto3, path-style, SigV4) chosen by
+  `STORAGE_BACKEND=local|s3`. Private bucket `materials`; key = `materials.stored_name` (no DB change). Upload is
+  staged as `<name>.part` in `UPLOAD_DIR`, checked, then `put` (moved / uploaded); parsing uses `local_copy()`
+  (temp download); the file endpoint streams the object after the usual permission check (bucket never public);
+  deleting a material or course deletes the objects.
+- Tests always use local storage (`conftest.py`); `test_storage_s3.py` runs the S3 path against moto (6 tests);
+  234 pass. Real check on a temporary API: teacher upload → bucket → ready (2 chunks) → same bytes back → course
+  deleted, bucket empty again.
+- Not done: Range requests (PDF opens fully before showing), files from before the switch stay on the old disk.
 
 ## M6e — no duplicate AI drafts (8 Dec 2026)
 - «Шинээр нэмж үүсгэх» (was «Дахин үүсгэх», which deleted every unapproved draft) now only *adds*:
@@ -399,8 +414,8 @@ built and differs, update the diagram (or the code) so they match.
 - New routers/services: `drafts` (DraftGenerator), `topics`, `quizzes` + `flashcards` (learning service, graded on
   the server), `analytics` + `admin` (routes, tokens, "not found" gaps, user roles/deactivation).
 - Only two places call Gemini: the answer router's LLM step and the DraftGenerator.
-- Deployment (M8): Vercel (Next.js) → Docker FastAPI (embedding model inside) → hosted Postgres + pgvector, persistent
-  disk for uploads; GitHub Actions CI deploys both. Exact providers chosen in M8.
+- Deployment (M8): Vercel (Next.js) → Docker FastAPI (embedding model inside) → Neon Postgres + pgvector, Neon Object
+  Storage for uploads (done, see M6f); GitHub Actions CI deploys both. Backend host chosen in M8.
 
 ## Key decisions
 - Local Postgres.app now; move to a hosted Postgres when deploying (same engine, only the URL changes).

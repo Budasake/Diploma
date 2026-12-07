@@ -13,17 +13,19 @@ from datetime import UTC, datetime
 from sqlalchemy import delete, update
 
 from app.ai import embeddings
-from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.storage import get_storage
 from app.ingest.chunking import chunk_pages
-from app.ingest.parse import parse_file
+from app.ingest.parse import Page, parse_file
 from app.models import Chunk, Material, MaterialStatus
 
 log = logging.getLogger(__name__)
 
 
-def stored_path(material: Material):
-    return get_settings().upload_dir / material.stored_name
+def read_pages(material: Material) -> list[Page]:
+    """Parse the material's file, wherever it is stored (disk or bucket)."""
+    with get_storage().local_copy(material.stored_name) as path:
+        return parse_file(path, material.file_type)
 
 
 def process_material(material_id: int) -> None:
@@ -32,7 +34,7 @@ def process_material(material_id: int) -> None:
         if material is None:  # deleted before we got to it
             return
         try:
-            pages = parse_file(stored_path(material), material.file_type)
+            pages = read_pages(material)
             pieces = chunk_pages(pages)
             vectors = embeddings.embed_texts([p.text for p in pieces])
 

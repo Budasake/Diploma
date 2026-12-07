@@ -77,8 +77,8 @@ flowchart LR
 
     subgraph ST["Storage"]
         direction TB
-        DB[("Hosted PostgreSQL 17<br/>pgvector + pg_trgm")]
-        FS[/"Persistent disk<br/>uploads"/]
+        DB[("Neon PostgreSQL<br/>pgvector + pg_trgm")]
+        FS[/"Neon Object Storage<br/>private bucket: materials"/]
     end
 
     GEM[("Google Gemini API")]
@@ -94,7 +94,7 @@ flowchart LR
     API --> BG
     API --> EMB
     API -- "SQL (TLS)" --> DB
-    BG -- "files" --> FS
+    API -- "S3 API (files)" --> FS
     API -- "HTTPS + API key" --> GEM
     CI -. "deploy" .-> FE
     CI -. "deploy" .-> BE
@@ -104,12 +104,14 @@ flowchart LR
 |---|---|---|
 | Frontend | Next.js 16, TypeScript, Tailwind 4 (Vercel) | Server-side rendering, one origin for the API |
 | Backend | FastAPI, SQLAlchemy 2, Pydantic v2 (Docker) | AI / RAG libraries are in Python; container runs the embedding model too |
-| Database | PostgreSQL 17 + pgvector + pg_trgm (hosted) | One DB for data, vectors and keyword search |
+| Database | PostgreSQL + pgvector + pg_trgm (Neon) | One DB for data, vectors and keyword search |
+| File storage | Neon Object Storage (S3 API, private bucket) | Every server / computer sees the same files; the API streams them after its own permission check |
 | Embeddings | fastembed MiniLM (inside the backend) | Free, multilingual, no API call per question |
 | LLM | Gemini (pluggable `LLM_PROVIDER`) | Free tier, good Mongolian |
 | CI/CD | GitHub Actions | Tests and checks on every push, then deploy |
 
-The exact hosting providers (e.g. Render / Railway / Neon) are chosen in M8.
+Database and file storage are on Neon (`STORAGE_BACKEND=s3`); in development the same code can keep files on local
+disk (`STORAGE_BACKEND=local`). The backend host (e.g. Render / Railway) is chosen in M8.
 
 ---
 
@@ -489,10 +491,10 @@ flowchart TD
     A["Teacher drops PDF/DOCX<br/>(optionally picks a topic)"] --> B["POST /courses/{id}/materials"]
     B --> C{"Checks:<br/>size ≤ 50 MB?<br/>signature %PDF- / PK?<br/>same SHA-256 already?"}
     C -- fail --> X["400 / 409 error code"]
-    C -- ok --> D["Save file to uploads<br/>row: status = processing"]
+    C -- ok --> D["Save file to storage (bucket or disk)<br/>row: status = processing"]
     D --> E["202 Accepted (instantly)"]
     D --> F["Background task: process_material()"]
-    F --> G["parse.py: text per page<br/>(pypdf / python-docx)"]
+    F --> G["parse.py on a temp copy: text per page<br/>(pypdf / python-docx)"]
     G --> H{"Legacy Mongolian font?<br/>(Çîðèëãî)"}
     H -- yes --> I["cp1251 fix + ³→ү, °→ө …"]
     H -- no --> J

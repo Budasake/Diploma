@@ -25,13 +25,13 @@ from fastapi import (
     UploadFile,
     status,
 )
-from fastapi.responses import FileResponse
 from sqlalchemy import select
 
 from app.api.courses import can_manage, get_managed_course, get_visible_course
 from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
-from app.ingest.pipeline import process_material, stored_path
+from app.core.storage import get_storage
+from app.ingest.pipeline import process_material
 from app.models import Chunk, Course, Material, MaterialStatus, User
 from app.schemas.material import ChunkOut, MaterialOut, PublishRequest
 
@@ -111,11 +111,12 @@ def upload_material(
         raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="unsupported_file_type")
     magic, _ = _FILE_TYPES[file_type]
 
-    # Copy to disk block by block (never the whole file in memory), hashing and
-    # counting as we go, and give up as soon as it is too big.
+    # Copy to a staging file block by block (never the whole file in memory), hashing
+    # and counting as we go, and give up as soon as it is too big. Only a checked file
+    # goes to storage (disk or bucket).
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     stored_name = f"{secrets.token_hex(16)}.{file_type}"
-    path = settings.upload_dir / stored_name
+    path = settings.upload_dir / f"{stored_name}.part"
     max_bytes = settings.max_upload_mb * 1024 * 1024
     sha, size, first = hashlib.sha256(), 0, b""
     try:
@@ -142,6 +143,7 @@ def upload_material(
         )
         if duplicate is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, detail="duplicate_material")
+        get_storage().put(stored_name, path, _FILE_TYPES[file_type][1])
     except BaseException:
         path.unlink(missing_ok=True)  # don't leave half-saved or rejected files behind
         raise
@@ -189,29 +191,29 @@ def list_material_chunks(
 @router.get("/{material_id}/file")
 def open_material_file(
     course_id: int, material_id: int, user: CurrentUser, db: DbSession
-) -> FileResponse:
+) -> Response:
     """The original file. PDFs open in the browser; `#page=N` jumps to a page."""
     course = get_visible_course(db, course_id, user)
     material = _get_material(db, course, material_id, user)
-    path = stored_path(material)
-    if not path.is_file():
-        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
-    return FileResponse(
-        path,
-        media_type=_FILE_TYPES[material.file_type][1],
-        filename=material.filename,
-        content_disposition_type="inline" if material.file_type == "pdf" else "attachment",
-    )
+    try:
+        return get_storage().response(
+            material.stored_name,
+            media_type=_FILE_TYPES[material.file_type][1],
+            filename=material.filename,
+            inline=material.file_type == "pdf",
+        )
+    except FileNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found") from None
 
 
 @router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_material(course_id: int, material_id: int, user: CurrentUser, db: DbSession) -> Response:
     course = get_managed_course(db, course_id, user)
     material = _get_material(db, course, material_id, user)
-    path = stored_path(material)
+    key = material.stored_name
     db.delete(material)  # its chunks are deleted too (ON DELETE CASCADE)
     db.commit()
-    path.unlink(missing_ok=True)
+    get_storage().delete(key)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

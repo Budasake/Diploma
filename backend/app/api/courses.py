@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, DbSession, require_role
-from app.ingest.pipeline import stored_path
+from app.core.storage import get_storage
 from app.models import Course, Enrollment, Material, User, UserRole
 from app.schemas.course import CourseCreate, CourseOut, CourseUpdate, JoinRequest, StudentOut
 
@@ -171,14 +171,13 @@ def update_course(
 def delete_course(course_id: int, user: CurrentUser, db: DbSession) -> Response:
     course = get_managed_course(db, course_id, user)
     # The database removes the course's materials and chunks (ON DELETE CASCADE);
-    # the uploaded files on disk we remove ourselves.
-    files = [
-        stored_path(m) for m in db.scalars(select(Material).where(Material.course_id == course.id))
-    ]
+    # the uploaded files (disk or bucket) we remove ourselves.
+    keys = list(db.scalars(select(Material.stored_name).where(Material.course_id == course.id)))
     db.delete(course)
     db.commit()
-    for path in files:
-        path.unlink(missing_ok=True)
+    storage = get_storage()
+    for key in keys:
+        storage.delete(key)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

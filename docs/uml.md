@@ -1079,8 +1079,8 @@ flowchart LR
         F["Backend сервер (Docker)<br/>FastAPI + Uvicorn<br/>Embeddings MiniLM (локал)"]
         subgraph DATA["Өгөгдөл"]
             direction TB
-            P[("Хостинг PostgreSQL 17<br/>pgvector · pg_trgm")]
-            S[/"Тогтмол диск<br/>uploads"/]
+            P[("Neon PostgreSQL<br/>pgvector · pg_trgm")]
+            S[/"Neon Object Storage<br/>(S3, хувийн bucket)"/]
         end
     end
     G(["Google Gemini API"])
@@ -1111,8 +1111,9 @@ flowchart LR
 
 > Систем үүлэн орчинд гурван хэсэгт байршина: Next.js фронтенд (Vercel), Docker контейнер дотор ажиллах
 > FastAPI сервер (embeddings загвар ч мөн энд ажиллана), pgvector өргөтгөлтэй PostgreSQL. Хөгжүүлэлтийн үед
-> GitHub руу код илгээхэд GitHub Actions автоматаар тест, шалгалт ажиллуулаад байршуулна. Хостингийн
-> үйлчилгээг (жишээ нь Render, Railway, Neon) M8 шатанд эцэслэн сонгоно.
+> GitHub руу код илгээхэд GitHub Actions автоматаар тест, шалгалт ажиллуулаад байршуулна. Өгөгдлийн сан болон
+> багшийн байршуулсан файлууд Neon үйлчилгээнд (PostgreSQL ба S3-тэй нийцтэй Object Storage) хадгалагдана, тиймээс
+> аль ч компьютер, серверээс ижил файлд хандана. Backend серверийн хостингийг M8 шатанд эцэслэн сонгоно.
 
 ---
 

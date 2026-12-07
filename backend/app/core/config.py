@@ -38,8 +38,17 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.environment == "production"
 
-    # Course materials. Files are stored on disk (git-ignored `data/` folder);
-    # the embedding model (~220 MB) is downloaded once into `data/models/`.
+    # Course materials. STORAGE_BACKEND=local keeps files on disk (git-ignored `data/`
+    # folder); =s3 keeps them in an S3-compatible bucket (Neon Object Storage) so every
+    # computer and server sees the same files. Uploads are also staged in upload_dir.
+    # The embedding model (~220 MB) is downloaded once into `data/models/`.
+    storage_backend: str = "local"  # "local" | "s3"
+    s3_bucket: str = "materials"
+    # Standard AWS names, filled by `neon env pull` (copy them into backend/.env).
+    aws_access_key_id: str | None = None
+    aws_secret_access_key: SecretStr | None = None
+    aws_endpoint_url_s3: str | None = None
+    aws_region: str = "us-east-1"
     upload_dir: Path = _BACKEND_DIR / "data" / "uploads"
     model_cache_dir: Path = _BACKEND_DIR / "data" / "models"
     max_upload_mb: int = 50

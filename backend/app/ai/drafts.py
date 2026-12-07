@@ -37,8 +37,8 @@ from app.ai.llm import generate_json
 from app.ai.precomputed import _term_keys as term_keys
 from app.core.config import get_settings
 from app.core.db import SessionLocal
-from app.ingest.parse import Page, parse_file
-from app.ingest.pipeline import stored_path
+from app.ingest.parse import Page
+from app.ingest.pipeline import read_pages
 from app.models import (
     GenerationJob,
     GlossaryTerm,
@@ -343,7 +343,7 @@ def run_job(job_id: int) -> None:
             return
         try:
             material = db.get(Material, job.material_id)
-            pages = parse_file(stored_path(material), material.file_type)
+            pages = read_pages(material)
             text, pages_used, sampled = material_text(pages, settings.draft_max_chars)
             if not text:
                 raise ValueError("material has no text")

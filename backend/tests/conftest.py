@@ -16,6 +16,7 @@ os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://localhost:5432/diplo
 os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-1234567890")
 # Uploaded files go to a throw-away folder, not backend/data/uploads.
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="diploma-test-uploads-")
+os.environ["STORAGE_BACKEND"] = "local"  # never the real bucket in tests
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402

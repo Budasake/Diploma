@@ -29,7 +29,9 @@ describe the **whole planned system M0–M8** — follow them when building M4�
 |---|---|
 | Frontend `web/` | Next.js 16 App Router, TypeScript, Tailwind 4, lucide-react. Light-blue "Bright study" theme (tokens in `globals.css`; Inter + Manrope) |
 | Backend `backend/` | FastAPI, Python 3.12 (uv), SQLAlchemy 2, Alembic, Pydantic v2 |
-| Database | PostgreSQL 17 (Postgres.app, local) + pgvector. DBs: `diploma` (dev), `diploma_test` (pytest) |
+| Database | PostgreSQL + pgvector. Dev now on **Neon** (project `icy-thunder-35516933`, URL in `backend/.env`);
+  local Postgres.app `diploma` kept as backup, `diploma_test` (pytest, always local) |
+| Files | Uploads in Neon Object Storage, private bucket `materials` (`STORAGE_BACKEND=s3`); `local` = disk |
 | Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax), roles student/teacher/admin;
   students + teachers self-register with an organization from the admin's list, admins only via admin |
 | LLM | **Gemini free tier** `gemini-3.5-flash` (fallback `-lite`), pluggable via `LLM_PROVIDER` in `.env` |
@@ -53,6 +55,8 @@ backend/app/
   core/config.py        settings from .env (DATABASE_URL, SECRET_KEY ≥32 chars, GEMINI_*, LLM_PROVIDER, UPLOAD_DIR, MAX_UPLOAD_MB)
   core/db.py            engine, get_db(), Base
   core/security.py      hash_password/verify_password (Argon2), create/decode_access_token (JWT)
+  core/storage.py       get_storage(): LocalStorage (UPLOAD_DIR) or S3Storage (Neon Object Storage, STORAGE_BACKEND=s3):
+                        put / local_copy (temp file to parse) / response (stream after permission check) / delete
   core/system_settings.py  admin settings (SPECS: daily_llm_limit, registration_open), get_setting(),
                         llm_calls_today() / llm_limit_reached() (Ulaanbaatar day; chat llm answers + draft jobs)
   models/               user.py (User, UserRole), course.py (Course, Enrollment), material.py (Material, MaterialStatus,
@@ -172,6 +176,8 @@ browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` 
 - **Protected page:** `page.tsx` renders `<Suspense fallback={<DashboardSkeleton/>}>` around an async component that calls
   `requireRole(...)` and `apiGet(...)`, then wraps content in `DashboardShell`.
 - **Mutations from the UI:** client component `fetch("/api/...")` then `router.refresh()` (or `router.push`).
+- **Uploaded files:** never touch `upload_dir` / paths directly — use `get_storage()` (`core/storage.py`) and
+  `pipeline.read_pages(material)`. Tests force `STORAGE_BACKEND=local`; S3 code is tested with moto.
 - **Uploads through Next.js:** `next.config.ts` sets `experimental.proxyClientMaxBodySize: "60mb"` — without it the
   proxy cuts request bodies at 10 MB. FastAPI enforces the real 50 MB limit.
 - **Streaming (SSE) gotchas:** keep `Cache-Control: no-cache, no-transform` (else Next.js gzips and buffers the
