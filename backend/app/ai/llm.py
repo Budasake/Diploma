@@ -110,7 +110,7 @@ def _gemini_stream(
     *,
     json_mode: bool = False,
     json_schema: dict | None = None,
-    max_output_tokens: int = 1200,
+    max_output_tokens: int = 2000,  # room for a list, a small table or diagram
     timeout_seconds: int | None = None,
 ) -> LLMStream:
     from google.genai import errors, types

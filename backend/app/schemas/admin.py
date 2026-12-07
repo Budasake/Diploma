@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import UserRole
+from app.schemas.organization import OrganizationBrief
 
 
 class RouteSummary(BaseModel):
@@ -70,6 +71,7 @@ class AdminUserOut(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    organization: OrganizationBrief | None
     created_at: datetime
 
 
@@ -78,6 +80,7 @@ class AdminUserCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=120)
     role: UserRole
     password: str = Field(min_length=8, max_length=128)
+    organization_id: int | None = None
 
     @field_validator("email")
     @classmethod
@@ -94,6 +97,7 @@ class AdminUserUpdate(BaseModel):
     role: UserRole | None = None
     is_active: bool | None = None
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    organization_id: int | None = None  # send null to clear it
 
 
 # ---------- admin: AI usage ----------

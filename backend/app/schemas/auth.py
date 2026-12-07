@@ -1,16 +1,21 @@
 """Shapes of the data that auth endpoints accept and return (validated by Pydantic)."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import UserRole
+from app.schemas.organization import OrganizationBrief
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=128)
+    # Admins are never self-made: they are created by another admin.
+    role: Literal["student", "teacher"] = "student"
+    organization_id: int
 
     @field_validator("email")
     @classmethod
@@ -42,4 +47,5 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: UserRole
+    organization: OrganizationBrief | None
     created_at: datetime

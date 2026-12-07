@@ -9,20 +9,32 @@ and quiz questions. Everything is saved as a *draft* for the teacher to review.
 Like citations in the chat, page numbers are checked in code: a page that doesn't
 exist in the file is dropped (set to None), never trusted blindly. Broken items
 (e.g. a quiz question without 4 options) are skipped, the rest are kept.
+
+Running it again *adds* to what the material already has (nothing is deleted):
+- no second summary while one is approved or waiting for review (only a rejected
+  summary is replaced by a new one);
+- Gemini is shown the existing terms and questions and asked for new ones, and the
+  code still skips duplicates: same term (also by its name in brackets or the same
+  meaning), or a question worded (almost) the same. Rejected items count too, so the
+  AI doesn't propose them again. The job's `stats` says what was added / skipped.
 """
 
 import json
 import logging
 import random
 import re
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 
+import numpy as np
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.ai import embeddings
 from app.ai.llm import generate_json
+from app.ai.precomputed import _term_keys as term_keys
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.ingest.parse import Page, parse_file
@@ -43,9 +55,10 @@ SYSTEM = """Чи их сургуулийн багшид туслах тусла�
 
 Дүрэм:
 1. ЗӨВХӨН өгөгдсөн материалд байгаа мэдээллийг ашигла. Бүү зохио.
-2. Монгол хэлээр (кирилл) бич. Материал англи хэлтэй бол монголоор тайлбарла; мэргэжлийн нэр томьёоны эх хэлбэрийг хаалтанд үлдээ, жишээ нь «Хийсвэр машин (abstract machine)».
-3. Материалд «[Хуудас N]» тэмдэг байгаа бол тухайн мэдээлэл аль хуудсанд байгааг "page" талбарт тоогоор бич. Тэмдэг байхгүй бол null.
-4. Зөвхөн JSON буцаа, өөр текст бүү нэм."""
+2. Хураангуй, тодорхойлолт, асуулт, тайлбарыг монгол хэлээр (кирилл) бич.
+3. Нэр томьёо, гарчиг, нэрийг ОРЧУУЛАХГҮЙ — материалд байгаа хэлээр нь яг хэвээр үлдээ. Материал англи бол "term" талбарт зөвхөн англи нэр бич (жишээ нь "Abstract machine", "Binary search tree"), монгол орчуулга, хаалт бүү нэм. Монгол текст дотор ч англи нэр томьёог хэвээр нь хэрэглэ.
+4. Материалд «[Хуудас N]» тэмдэг байгаа бол тухайн мэдээлэл аль хуудсанд байгааг "page" талбарт тоогоор бич. Тэмдэг байхгүй бол null.
+5. Зөвхөн JSON буцаа, өөр текст бүү нэм."""
 
 PROMPT = """МАТЕРИАЛ: «{filename}»{sampled}
 
@@ -56,7 +69,7 @@ PROMPT = """МАТЕРИАЛ: «{filename}»{sampled}
 {{
   "summary": "Материалын гол санааг 120–300 үгээр. Эхэнд 1–2 өгүүлбэрийн ерөнхий тайлбар, дараа нь «- » эхэлсэн 4–8 гол санаа.",
   "glossary": [
-    {{"term": "нэр томьёо", "definition": "1–3 өгүүлбэрийн тодорхойлолт", "page": 3}}
+    {{"term": "нэр томьёо (материалд байгаа хэлээр, орчуулахгүй)", "definition": "1–3 өгүүлбэрийн тодорхойлолт", "page": 3}}
   ],
   "quiz": [
     {{
@@ -68,7 +81,19 @@ PROMPT = """МАТЕРИАЛ: «{filename}»{sampled}
     }}
   ]
 }}
-glossary: материалын хамгийн чухал {glossary_count} нэр томьёо. quiz: ойлголтыг шалгах {quiz_count} асуулт, яг 4 сонголттой, зөвхөн нэг нь зөв, бусад нь үнэмшилтэй боловч буруу."""
+glossary: материалын хамгийн чухал {glossary_count} нэр томьёо. quiz: ойлголтыг шалгах {quiz_count} асуулт, яг 4 сонголттой, зөвхөн нэг нь зөв, бусад нь үнэмшилтэй боловч буруу.{existing}"""
+
+# Added to the prompt when the material already has drafts.
+EXISTING = """
+
+---
+АНХААР: энэ материалд аль хэдийн бэлтгэсэн зүйлс байна. Тэдгээрийг ДАВТАХГҮЙ, зөвхөн ШИНЭ зүйл бич.{summary_note}
+Байгаа нэр томьёо: {terms}
+Байгаа асуултууд:
+{questions}"""
+SUMMARY_EXISTS = '\nХураангуй аль хэдийн байгаа тул "summary" талбарт хоосон мөр "" бич.'
+_PROMPT_TERMS = 80  # at most this many existing items are listed (prompt size)
+_PROMPT_QUESTIONS = 50
 
 
 # The exact shape Gemini must return (structured output).
@@ -230,6 +255,73 @@ def material_text(pages: list[Page], max_chars: int) -> tuple[str, int, bool]:
     return "\n\n".join(blocks), len(blocks), sampled
 
 
+# ---------- what the material already has (duplicates) ----------
+
+TERM_SIMILARITY = 0.92  # same meaning (embedding cosine) → the same term
+QUESTION_SIMILARITY = 0.85  # wording ratio → the same question
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
+def _similar(a: str, b: str) -> bool:
+    return a == b or SequenceMatcher(None, a, b).ratio() >= QUESTION_SIMILARITY
+
+
+@dataclass
+class Existing:
+    """Everything already saved for the material, in any review state."""
+
+    summary_live: bool = False  # an approved or draft summary exists
+    term_names: list[str] = field(default_factory=list)
+    term_keys: set[str] = field(default_factory=set)
+    term_vectors: list = field(default_factory=list)
+    questions: list[str] = field(default_factory=list)  # as written
+    question_keys: list[str] = field(default_factory=list)  # normalized
+
+    @property
+    def empty(self) -> bool:
+        return not (self.summary_live or self.term_names or self.questions)
+
+
+def load_existing(db: Session, material_id: int) -> Existing:
+    out = Existing()
+    out.summary_live = (
+        db.scalar(
+            select(Summary.id).where(
+                Summary.material_id == material_id,
+                Summary.review_status != ReviewStatus.rejected,
+            )
+        )
+        is not None
+    )
+    for t in db.scalars(select(GlossaryTerm).where(GlossaryTerm.material_id == material_id)):
+        out.term_names.append(t.term)
+        out.term_keys |= term_keys(t.term)
+        if t.embedding is not None:
+            out.term_vectors.append(np.asarray(t.embedding, dtype=float))
+    for q in db.scalars(
+        select(QuizQuestion.question).where(QuizQuestion.material_id == material_id)
+    ):
+        out.questions.append(q)
+        out.question_keys.append(_norm(q))
+    return out
+
+
+def existing_prompt(existing: Existing) -> str:
+    """The «don't repeat these» part of the prompt ('' for a material without drafts)."""
+    if existing.empty:
+        return ""
+    terms = ", ".join(existing.term_names[:_PROMPT_TERMS]) or "—"
+    questions = "\n".join(f"- {q[:150]}" for q in existing.questions[:_PROMPT_QUESTIONS]) or "—"
+    return EXISTING.format(
+        summary_note=SUMMARY_EXISTS if existing.summary_live else "",
+        terms=terms,
+        questions=questions,
+    )
+
+
 def _counts(chars: int) -> tuple[str, str]:
     """Ask for more terms/questions from bigger materials."""
     if chars < 5_000:
@@ -256,32 +348,30 @@ def run_job(job_id: int) -> None:
             if not text:
                 raise ValueError("material has no text")
             glossary_count, quiz_count = _counts(len(text))
+            existing = load_existing(db, material.id)
             prompt = PROMPT.format(
                 filename=material.filename,
                 sampled=" (урт файл тул хуудсуудаас жигд түүвэрлэв)" if sampled else "",
                 text=text,
                 glossary_count=glossary_count,
                 quiz_count=quiz_count,
+                existing=existing_prompt(existing),
             )
             result = generate_json(SYSTEM, prompt, schema=SCHEMA)
             drafts = parse_drafts(result.text, material.page_count)
             if not (drafts.summary or drafts.glossary or drafts.quiz):
                 raise ValueError("model returned no usable drafts")
-            save_drafts(db, material, drafts)
+            stats = save_drafts(db, material, drafts, existing)
 
             job.status = JobStatus.done
             job.llm_model = result.model
             job.prompt_tokens = result.prompt_tokens
             job.output_tokens = result.output_tokens
             job.pages_used = pages_used
+            job.stats = stats
             job.finished_at = datetime.now(UTC)
             db.commit()
-            log.info(
-                "drafts for material %s: %s terms, %s questions",
-                material.id,
-                len(drafts.glossary),
-                len(drafts.quiz),
-            )
+            log.info("drafts for material %s: %s", material.id, stats)
         except Exception as exc:
             db.rollback()
             log.exception("draft job %s failed", job_id)
@@ -297,44 +387,72 @@ def run_job(job_id: int) -> None:
             db.commit()
 
 
-def save_drafts(db: Session, material: Material, drafts: Drafts) -> None:
-    """Replace the material's unapproved drafts with new ones. Approved content stays."""
-    not_approved = (ReviewStatus.draft, ReviewStatus.rejected)
-    for model in (Summary, GlossaryTerm, QuizQuestion):
-        db.execute(
-            delete(model).where(
-                model.material_id == material.id, model.review_status.in_(not_approved)
-            )
-        )
-    approved_terms = {
-        t.casefold()
-        for t in db.scalars(
-            select(GlossaryTerm.term).where(
-                GlossaryTerm.material_id == material.id,
-                GlossaryTerm.review_status == ReviewStatus.approved,
-            )
-        )
-    }
+def save_drafts(
+    db: Session, material: Material, drafts: Drafts, existing: Existing | None = None
+) -> dict:
+    """Add the new drafts, skipping anything the material already has. Nothing is deleted.
+
+    Returns what happened: {"summary": "added" | "kept" | "none", "terms_added": n,
+    "terms_skipped": n, "quiz_added": n, "quiz_skipped": n}."""
+    existing = existing or load_existing(db, material.id)
     common = {"material_id": material.id, "course_id": material.course_id}
-    if drafts.summary:
+    stats = {"summary": "none", "terms_added": 0, "terms_skipped": 0}
+    stats |= {"quiz_added": 0, "quiz_skipped": 0}
+
+    if existing.summary_live:
+        stats["summary"] = "kept"  # one summary per material is enough
+    elif drafts.summary:
         db.add(Summary(content=drafts.summary, **common))
-    terms = [t for t in drafts.glossary if t.term.casefold() not in approved_terms]
-    vectors = embeddings.embed_texts([t.term for t in terms]) if terms else []
-    db.add_all(
-        GlossaryTerm(term=t.term, definition=t.definition, page=t.page, embedding=v, **common)
-        for t, v in zip(terms, vectors, strict=True)
-    )
-    db.add_all(
-        QuizQuestion(
-            question=q.question,
-            options=q.options,
-            correct_index=q.correct_index,
-            explanation=q.explanation,
-            page=q.page,
-            **common,
+        stats["summary"] = "added"
+
+    # Terms: same name (or its name in brackets), or the same meaning.
+    keys = set(existing.term_keys)
+    candidates = []
+    for t in drafts.glossary:
+        own = term_keys(t.term)
+        if own & keys:
+            stats["terms_skipped"] += 1
+            continue
+        keys |= own
+        candidates.append(t)
+    vectors = embeddings.embed_texts([t.term for t in candidates]) if candidates else []
+    known = list(existing.term_vectors)
+    for t, v in zip(candidates, vectors, strict=True):
+        vector = np.asarray(v, dtype=float)
+        if any(_cosine(vector, k) >= TERM_SIMILARITY for k in known):
+            stats["terms_skipped"] += 1
+            continue
+        known.append(vector)
+        db.add(
+            GlossaryTerm(term=t.term, definition=t.definition, page=t.page, embedding=v, **common)
         )
-        for q in drafts.quiz
-    )
+        stats["terms_added"] += 1
+
+    # Questions: the same or almost the same wording.
+    seen = list(existing.question_keys)
+    for q in drafts.quiz:
+        key = _norm(q.question)
+        if any(_similar(key, other) for other in seen):
+            stats["quiz_skipped"] += 1
+            continue
+        seen.append(key)
+        db.add(
+            QuizQuestion(
+                question=q.question,
+                options=q.options,
+                correct_index=q.correct_index,
+                explanation=q.explanation,
+                page=q.page,
+                **common,
+            )
+        )
+        stats["quiz_added"] += 1
+    return stats
+
+
+def _cosine(a: np.ndarray, b: np.ndarray) -> float:
+    denominator = float(np.linalg.norm(a) * np.linalg.norm(b))
+    return float(a @ b) / denominator if denominator else 0.0
 
 
 def fail_interrupted_jobs() -> None:

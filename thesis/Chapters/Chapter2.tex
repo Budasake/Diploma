@@ -1,0 +1,76 @@
+% Бүлэг 2
+\chapter{Системийн шинжилгээ}
+\label{Chapter2}
+
+\section{Системийн тухай}
+Систем нь багш, оюутан, админ гэсэн гурван төрлийн хэрэглэгчтэй. Багш материалаа оруулж, FAQ болон AI-аар бэлтгэсэн
+ноорогоо шалгаж батална. Оюутан материалаас асуулт асууж, сорил өгч, флэшкартаар давтана. Админ хэрэглэгч, AI ашиглалт,
+системийн тохиргоог удирдана.
+
+\section{Функцийн шаардлага}
+\begin{enumerate}
+  \item Багш хичээл үүсгэж, PDF/DOCX материал оруулна; систем материалыг автоматаар уншиж хэсэглэнэ.
+  \item Оюутан нэгдэх кодоор хичээлд нэгдэнэ.
+  \item Оюутны асуултад систем материалаас эх сурвалжтай (файл, хуудас) хариулна; материалд байхгүй бол «олдсонгүй» гэж хэлнэ.
+  \item Багш FAQ-аа Word файлаас оруулна; FAQ-тай утгаараа ижил асуултад багшийн хариултыг шууд өгнө.
+  \item Багш AI-аар хураангуй, нэр томьёо, сорилын асуултын ноорог бэлтгүүлж, шалгаж батална.
+  \item Оюутан сорил өгч, флэшкартаар (Leitner арга) давтаж, ахицаа харна.
+  \item Багш асуултын анализ, оюутны ахицыг харна; админ хэрэглэгч, AI ашиглалт, өдрийн хязгаарыг удирдана.
+\end{enumerate}
+
+\section{Функцийн бус шаардлага}
+\begin{itemize}
+  \item LLM-ыг зөвхөн шинэ асуултад дуудна; бусад алхам миллисекундээр хариулна.
+  \item Нууц үгийг Argon2-оор хэшилж, JWT-г httpOnly cookie-д хадгална; эрхгүй хэрэглэгчид өгөгдлийг харуулахгүй.
+  \item Монгол (кирилл) болон англи материалыг дэмжинэ; утсан дээр ашиглах боломжтой байна.
+\end{itemize}
+
+\section{Юзкейс диаграмм}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.1-usecase-student}
+\caption{Оюутны юзкейс диаграмм}
+\label{fig:2.1}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.2-usecase-teacher}
+\caption{Багшийн юзкейс диаграмм}
+\label{fig:2.2}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.3-usecase-admin}
+\caption{Админы юзкейс диаграмм}
+\label{fig:2.3}
+\end{figure}
+
+\section{Шинжилгээний класс диаграмм}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.4-analysis-class}
+\caption{Шинжилгээний класс диаграмм}
+\label{fig:2.4}
+\end{figure}
+
+\section{Дарааллын диаграмм}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.5-login-sequence}
+\caption{Нэвтрэх, бүртгүүлэх дарааллын диаграмм}
+\label{fig:2.5}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.6-ask-sequence}
+\caption{Асуулт асуух дарааллын диаграмм}
+\label{fig:2.6}
+\end{figure}
+
+\section{Үйл ажиллагааны диаграмм}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/2.7-activity}
+\caption{Үйл ажиллагааны диаграмм}
+\label{fig:2.7}
+\end{figure}

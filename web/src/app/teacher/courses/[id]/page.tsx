@@ -2,14 +2,22 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, FileCheck, FileSearch, Sparkles } from "lucide-react";
+import { Check, EyeOff, FileCheck, FileSearch, Sparkles } from "lucide-react";
 import { RouteBreakdown, Stat, formatNumber } from "@/components/analytics/charts";
 import CourseTabs from "@/components/courses/CourseTabs";
 import DeleteCourseButton from "@/components/courses/DeleteCourseButton";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
-import type { Course, CourseAnalytics, Drafts, FaqItem, Material, StudentsProgress } from "@/lib/types";
+import {
+  visibilityOf,
+  type Course,
+  type CourseAnalytics,
+  type Drafts,
+  type FaqItem,
+  type Material,
+  type StudentsProgress,
+} from "@/lib/types";
 
 export const metadata: Metadata = { title: "Хичээл · AI Сургалтын Туслах" };
 
@@ -40,6 +48,9 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
   const base = `/teacher/courses/${course.id}`;
 
   const ready = materialsRes.ok ? materialsRes.data.filter((m) => m.status === "ready").length : 0;
+  const hidden = materialsRes.ok
+    ? materialsRes.data.filter((m) => m.status === "ready" && visibilityOf(m) === "hidden").length
+    : 0;
   const faqCount = faqRes.ok ? faqRes.data.length : 0;
   const d = draftsRes.ok ? draftsRes.data : null;
   const all = d ? [...d.summaries, ...d.glossary, ...d.quiz] : [];
@@ -108,6 +119,17 @@ async function TeacherCourse({ params }: { params: Promise<{ id: string }> }) {
           <section aria-labelledby="attention" className="glass rounded-2xl p-5 sm:p-6">
             <h2 id="attention" className="text-xl font-extrabold">Анхаарах зүйлс</h2>
             <ul className="mt-4 space-y-3">
+              {hidden > 0 && (
+                <Attention
+                  tone="amber"
+                  icon={<EyeOff className="h-4 w-4" />}
+                  title={`${hidden} файл оюутанд нууц байна`}
+                  text="Нийтлэх эсвэл нээгдэх өдрийг товлох хүртэл оюутан болон AI туслах ашиглахгүй."
+                  href={`${base}/materials`}
+                  action="Нийтлэх"
+                  primary
+                />
+              )}
               {waiting > 0 && (
                 <Attention
                   tone="amber"

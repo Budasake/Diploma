@@ -94,14 +94,19 @@ def get_managed_course(db: Session, course_id: int, user: User) -> Course:
 # ---------- list / create / join ----------
 
 
-@router.get("", response_model=list[CourseOut])
-def list_courses(user: CurrentUser, db: DbSession) -> list[CourseOut]:
+def my_courses_query(user: User):
+    """The user's courses: a teacher's own, a student's joined ones, all for an admin."""
     query = select(Course).order_by(Course.created_at.desc())
     if user.role == UserRole.teacher:
         query = query.where(Course.teacher_id == user.id)
     elif user.role == UserRole.student:
         query = query.join(Enrollment).where(Enrollment.student_id == user.id)
-    courses = list(db.scalars(query))
+    return query
+
+
+@router.get("", response_model=list[CourseOut])
+def list_courses(user: CurrentUser, db: DbSession) -> list[CourseOut]:
+    courses = list(db.scalars(my_courses_query(user)))
     counts = _student_counts(db, [c.id for c in courses])
     return [_to_out(c, user, counts.get(c.id, 0)) for c in courses]
 

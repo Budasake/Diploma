@@ -3,10 +3,11 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, String, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import DateTime, Enum, ForeignKey, String, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.models.organization import Organization
 
 
 class UserRole(enum.StrEnum):
@@ -28,6 +29,12 @@ class User(Base):
         default=UserRole.student,
     )
     is_active: Mapped[bool] = mapped_column(default=True)
+    # School / university / company, picked from the admin's list at sign-up.
+    # NULL for accounts made before organizations existed (or whose one was deleted).
+    organization_id: Mapped[int | None] = mapped_column(
+        ForeignKey("organizations.id", ondelete="SET NULL"), index=True, default=None
+    )
+    organization: Mapped[Organization | None] = relationship(lazy="joined")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     def __repr__(self) -> str:

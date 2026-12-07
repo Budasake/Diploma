@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import FlashcardReview, GlossaryTerm, Material, MaterialStatus, ReviewStatus
+from app.models import FlashcardReview, GlossaryTerm, Material, ReviewStatus
 
 INTERVAL_DAYS = {1: 0, 2: 1, 3: 3, 4: 7, 5: 16}
 MASTERED_BOX = 4
@@ -26,7 +26,7 @@ def approved_terms_query(course_id: int, topic_id: int | None = None):
         .where(
             GlossaryTerm.course_id == course_id,
             GlossaryTerm.review_status == ReviewStatus.approved,
-            Material.status == MaterialStatus.ready,
+            Material.visible(),
         )
     )
     if topic_id is not None:

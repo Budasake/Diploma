@@ -7,3 +7,5 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+Continue my diploma project in /Users/bumashka/Documents/Bud/Diploma. Read the plan in ~/.claude/plans/my-frontend-is-on-cached-raccoon.md and the backend/web READMEs. M0, M1 and M2a are done. Start M2b: material upload + ingestion (parse, chunk, local embeddings, pgvector). Don't commit — I commit myself.

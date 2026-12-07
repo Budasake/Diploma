@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.ai.retrieval import embed_query
 from app.core.config import get_settings
 from app.learning.quiz import approved_questions_query
-from app.models import GlossaryTerm, Material, MaterialStatus, ReviewStatus, Summary
+from app.models import GlossaryTerm, Material, ReviewStatus, Summary
 
 _SUMMARY = re.compile(
     r"(хураангуй|хураангуйл|товчлол|товч агуулга|гол санаа|summary|summari[sz]e)", re.IGNORECASE
@@ -112,7 +112,7 @@ def _summary_answer(db: Session, course_id: int, question: str) -> PrecomputedAn
         .join(Material, Material.id == Summary.material_id)
         .where(
             Material.course_id == course_id,
-            Material.status == MaterialStatus.ready,
+            Material.visible(),
             Summary.review_status == ReviewStatus.approved,
         )
         .order_by(Material.id)
@@ -185,7 +185,7 @@ def _term_answer(db: Session, course_id: int, question: str) -> PrecomputedAnswe
         .join(Material, Material.id == GlossaryTerm.material_id)
         .where(
             Material.course_id == course_id,
-            Material.status == MaterialStatus.ready,
+            Material.visible(),
             GlossaryTerm.review_status == ReviewStatus.approved,
         )
     )

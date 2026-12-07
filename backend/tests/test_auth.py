@@ -1,17 +1,19 @@
+import pytest
 from fastapi import APIRouter, Depends
 
 from app.api.deps import require_role
 from app.main import app
 from app.models import UserRole
-from tests.conftest import PASSWORD
+from tests.conftest import PASSWORD, make_organization
 
 COOKIE = "access_token"
 
 
-def register(client, email="new@example.com", password="password123", name="Бат Болд"):
-    return client.post(
-        "/api/auth/register", json={"email": email, "password": password, "full_name": name}
-    )
+def register(client, email="new@example.com", password="password123", name="Бат Болд", **extra):
+    if "organization_id" not in extra:
+        extra["organization_id"] = make_organization(f"Org for {email}")
+    body = {"email": email, "password": password, "full_name": name, **extra}
+    return client.post("/api/auth/register", json=body)
 
 
 # ---------- register ----------
@@ -25,6 +27,7 @@ def test_register_creates_student_and_logs_in(client):
     assert body["email"] == "new@example.com"  # stored lowercase
     assert body["role"] == "student"
     assert body["full_name"] == "Бат Болд"
+    assert body["organization"]["name"] == "Org for New@Example.com"
     assert "password" not in str(body)  # never leak the password or its hash
     assert COOKIE in response.cookies
 
@@ -43,19 +46,47 @@ def test_register_rejects_short_password(client):
     assert response.status_code == 422
 
 
-def test_register_cannot_choose_role(client):
-    response = client.post(
-        "/api/auth/register",
-        json={
-            "email": "sneaky@example.com",
-            "password": "password123",
-            "full_name": "Sneaky",
-            "role": "admin",
-        },
-    )
+def test_register_as_teacher_works_at_once(client):
+    response = register(client, email="teacher@example.com", role="teacher")
 
     assert response.status_code == 201
-    assert response.json()["role"] == "student"
+    assert response.json()["role"] == "teacher"
+    assert client.get("/api/courses").status_code == 200  # logged in as a teacher
+    assert client.post("/api/courses", json={"title": "Шинэ хичээл"}).status_code == 201
+
+
+def test_register_cannot_choose_admin(client):
+    response = register(client, email="sneaky@example.com", role="admin")
+
+    assert response.status_code == 422
+
+
+def test_register_needs_an_organization(client):
+    response = client.post(
+        "/api/auth/register",
+        json={"email": "a@example.com", "password": "password123", "full_name": "Бат"},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("org", ["missing", "hidden"])
+def test_register_refuses_unknown_or_hidden_organization(client, org):
+    org_id = 999_999 if org == "missing" else make_organization("Хуучин", is_active=False)
+
+    response = register(client, organization_id=org_id)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "invalid_organization"
+
+
+def test_signup_list_shows_only_active_organizations(client):
+    make_organization("Нээлттэй сургууль")
+    make_organization("Нууц компани", is_active=False)
+
+    names = [o["name"] for o in client.get("/api/organizations").json()]
+
+    assert names == ["Нээлттэй сургууль"]
 
 
 # ---------- login ----------

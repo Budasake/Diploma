@@ -29,7 +29,7 @@ from app.ai.prompt import Source, build_question_turn, system_prompt
 from app.ai.retrieval import HybridResult, embed_query, search_faq, search_hybrid
 from app.ai.rules import match_rule
 from app.core.config import get_settings
-from app.models import CachedAnswer, Course, Material, MaterialStatus, Route
+from app.models import CachedAnswer, Course, Material, Route
 
 NOT_FOUND_REPLY = (
     "Уучлаарай, энэ асуултын хариулт энэ хичээлийн материалд олдсонгүй. "
@@ -70,11 +70,12 @@ class LLMPlan:
 
 
 def materials_version(db: Session, course_id: int) -> str:
-    """Fingerprint of the course's ready files. Changes when any file is added,
-    replaced or removed — then old cached answers no longer match."""
+    """Fingerprint of the course's visible files. Changes when any file is added,
+    replaced, removed, published or hidden — then old cached answers no longer match
+    (so a hidden file can never come back through the cache)."""
     rows = db.execute(
         select(Material.id, Material.content_hash)
-        .where(Material.course_id == course_id, Material.status == MaterialStatus.ready)
+        .where(Material.course_id == course_id, Material.visible())
         .order_by(Material.id)
     ).all()
     return hashlib.sha256(",".join(f"{i}:{h}" for i, h in rows).encode()).hexdigest()

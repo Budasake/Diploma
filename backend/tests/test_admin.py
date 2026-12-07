@@ -132,12 +132,17 @@ def test_invalid_setting_is_refused(admin):
     assert response.json()["detail"] == "invalid_setting"
 
 
-def test_closed_registration_refuses_new_students(admin, client):
+def test_closed_registration_refuses_new_students(admin, client, organization):
     set_settings(admin, registration_open=False)
 
     response = client.post(
         "/api/auth/register",
-        json={"email": "late@example.com", "full_name": "Хоцорсон", "password": PASSWORD},
+        json={
+            "email": "late@example.com",
+            "full_name": "Хоцорсон",
+            "password": PASSWORD,
+            "organization_id": organization,
+        },
     )
 
     assert response.status_code == 403
@@ -258,3 +263,86 @@ def test_admin_usage_per_course_and_today(admin, asked):
     assert row["tokens"] > 0
     assert data["today"] == {"llm_calls": 1, "limit": 100}
     assert data["users"]["student"] == 1 and data["users"]["admin"] == 1
+
+
+# ---------- organizations ----------
+
+
+def test_organizations_are_admin_only(teacher, student):
+    for c in (teacher, student):
+        assert c.get("/api/admin/organizations").status_code == 403
+        assert c.post("/api/admin/organizations", json={"name": "X сургууль"}).status_code == 403
+
+
+def test_admin_adds_organization_and_it_appears_at_signup(admin, client):
+    response = admin.post(
+        "/api/admin/organizations",
+        json={"name": "  Монгол   Улсын Их Сургууль ", "kind": "university"},
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["name"] == "Монгол Улсын Их Сургууль"  # spaces tidied
+    assert response.json()["user_count"] == 0
+    assert [o["name"] for o in client.get("/api/organizations").json()] == [
+        "Монгол Улсын Их Сургууль"
+    ]
+
+
+def test_duplicate_organization_name_is_refused(admin):
+    admin.post("/api/admin/organizations", json={"name": "Ай Ти Компани", "kind": "company"})
+
+    response = admin.post("/api/admin/organizations", json={"name": "Ай Ти Компани"})
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "organization_exists"
+
+
+def test_hidden_organization_leaves_signup_list(admin, client, organization):
+    response = admin.patch(f"/api/admin/organizations/{organization}", json={"is_active": False})
+
+    assert response.json()["is_active"] is False
+    assert client.get("/api/organizations").json() == []
+
+
+def test_organization_with_users_cannot_be_deleted(admin, client, organization):
+    client.post(
+        "/api/auth/register",
+        json={
+            "email": "member@example.com",
+            "full_name": "Гишүүн",
+            "password": PASSWORD,
+            "organization_id": organization,
+        },
+    )
+
+    response = admin.delete(f"/api/admin/organizations/{organization}")
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "organization_in_use"
+    assert admin.get("/api/admin/organizations").json()[0]["user_count"] == 1
+
+
+def test_empty_organization_can_be_deleted(admin, organization):
+    assert admin.delete(f"/api/admin/organizations/{organization}").status_code == 204
+    assert admin.get("/api/admin/organizations").json() == []
+
+
+def test_admin_sets_and_clears_a_users_organization(admin, make_user, organization):
+    user = make_user(email="someone@example.com")
+
+    set_org = admin.patch(f"/api/admin/users/{user.id}", json={"organization_id": organization})
+    by_org = admin.get(f"/api/admin/users?organization_id={organization}").json()
+    cleared = admin.patch(f"/api/admin/users/{user.id}", json={"organization_id": None})
+
+    assert set_org.json()["organization"]["id"] == organization
+    assert [u["email"] for u in by_org] == ["someone@example.com"]
+    assert cleared.json()["organization"] is None
+
+
+def test_admin_cannot_set_unknown_organization(admin, make_user):
+    user = make_user(email="someone@example.com")
+
+    response = admin.patch(f"/api/admin/users/{user.id}", json={"organization_id": 999_999})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "organization_not_found"

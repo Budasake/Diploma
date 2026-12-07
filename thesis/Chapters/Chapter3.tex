@@ -1,0 +1,83 @@
+% Бүлэг 3
+\chapter{Системийн зохиомж ба хэрэгжүүлэлт}
+\label{Chapter3}
+
+\section{Системийн архитектур}
+Хэрэглэгчийн хөтөч зөвхөн Next.js серверт хандаж, \texttt{/api/*} хүсэлтийг FastAPI руу дамжуулна (нэг origin). Gemini-г
+зөвхөн шинэ асуулт болон материал бүрийн нэг удаагийн ноорогт дуудна.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.1-architecture}
+\caption{Системийн архитектур}
+\label{fig:3.1}
+\end{figure}
+
+\section{Зохиомжийн класс диаграмм}
+\begin{sidewaysfigure}
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.2-design-class}
+\caption{Зохиомжийн шатны класс диаграмм}
+\label{fig:3.2}
+\end{sidewaysfigure}
+
+\section{Хариулт чиглүүлэгч}
+Асуулт бүрт систем хамгийн хямд алхмаас эхэлж, хариулт олдмогц зогсоно: дүрэм, багшийн баталсан агуулга, FAQ (төстэй
+байдал $\geq 0.75$), кэш ($\geq 0.92$), «материалд олдсонгүй» шүүлтүүр (утга $\geq 0.50$, эсвэл $\geq 0.40$ ба түлхүүр үг),
+эцэст нь Gemini. Ишлэлийг LLM биш, код хэсгийн мета өгөгдлөөс үүсгэнэ.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.8-router-activity}
+\caption{Хариулт чиглүүлэгчийн үйл ажиллагааны диаграмм}
+\label{fig:3.8}
+\end{figure}
+
+\section{Зохиомжийн дарааллын диаграмм}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.3-upload-sequence}
+\caption{Материал оруулах зохиомжийн дарааллын диаграмм}
+\label{fig:3.3}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.4-answer-sequence}
+\caption{Асуултад хариулах зохиомжийн дарааллын диаграмм}
+\label{fig:3.4}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.5-faq-import-sequence}
+\caption{FAQ импортлох зохиомжийн дарааллын диаграмм}
+\label{fig:3.5}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.6-draft-review-sequence}
+\caption{AI ноорог үүсгэж хянах дарааллын диаграмм}
+\label{fig:3.6}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.7-quiz-sequence}
+\caption{Сорил өгөх дарааллын диаграмм}
+\label{fig:3.7}
+\end{figure}
+
+\section{Өгөгдлийн сангийн зохиомж}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.9-database-schema}
+\caption{Өгөгдлийн сангийн ерөнхий схем}
+\label{fig:3.9}
+\end{figure}
+
+\section{Байршуулалт}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth,height=0.8\textheight,keepaspectratio]{Figures/uml/3.10-deployment}
+\caption{Байршуулалтын диаграмм}
+\label{fig:3.10}
+\end{figure}
+
+\section{Хэрэглэгчийн интерфейс}
+[ИНТЕРФЕЙСИЙН ЗУРГУУД: шинэ цэнхэр загвараар дахин авах — оюутны нүүр, чат, сорил, флэшкарт, багшийн тойм, анализ]

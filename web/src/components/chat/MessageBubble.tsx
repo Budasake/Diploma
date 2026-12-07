@@ -1,6 +1,7 @@
-import { Fragment, type MouseEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, BadgeCheck, BookOpen, Database, FileSearch, HelpCircle, MessageCircle, Sparkles } from "lucide-react";
+import Markdown, { citationHref, citeHandler } from "@/components/chat/Markdown";
 import type { ChatMessage, Citation, Route } from "@/lib/types";
 
 /** How each router step is labelled. Shown only in the teacher's test chat (students see just the answer). */
@@ -22,52 +23,6 @@ export function RouteBadge({ route }: { route: Route }) {
       {r.label}
     </span>
   );
-}
-
-function citationHref(basePath: string, c: Citation) {
-  return `${basePath}/materials/${c.material_id}${c.page ? `?page=${c.page}` : ""}`;
-}
-
-/** Wide screens with a side panel: open a PDF page there instead of leaving the chat. */
-function citeHandler(c: Citation, onCite?: (c: Citation) => void) {
-  return (e: MouseEvent<HTMLAnchorElement>) => {
-    if (!onCite || !c.page || !window.matchMedia("(min-width: 1280px)").matches) return;
-    e.preventDefault();
-    onCite(c);
-  };
-}
-
-/** Turn "… [1] …" in the answer into small links to the cited page. */
-function withCitationLinks(
-  text: string,
-  citations: Citation[],
-  basePath: string,
-  onCite?: (c: Citation) => void,
-): ReactNode[] {
-  const byN = new Map(citations.map((c) => [c.n, c]));
-  return text.split(/(\[\d+(?:,\s*\d+)*\])/g).map((part, i) => {
-    const numbers = part.match(/^\[(.+)\]$/)?.[1].split(",").map((x) => Number(x.trim()));
-    if (!numbers) return <Fragment key={i}>{part}</Fragment>;
-    return (
-      <Fragment key={i}>
-        {numbers.map((n) => {
-          const c = byN.get(n);
-          if (!c) return null;
-          return (
-            <Link
-              key={n}
-              href={citationHref(basePath, c)}
-              onClick={citeHandler(c, onCite)}
-              title={`${c.filename}${c.page ? `, ${c.page}-р хуудас` : ""}`}
-              className="mx-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-primary-soft px-1 align-super text-[10px] font-semibold text-primary-soft-foreground no-underline hover:bg-primary hover:text-white"
-            >
-              {n}
-            </Link>
-          );
-        })}
-      </Fragment>
-    );
-  });
 }
 
 /** Two passages from the same page become one chip: "1, 2 · lab2.pdf · 1-р хуудас". */
@@ -108,16 +63,19 @@ export default function MessageBubble({
   const citations = message.citations ?? [];
   return (
     <div className="flex justify-start">
-      <div className="max-w-[85%] min-w-0 rounded-2xl rounded-tl-md bg-surface-2 px-4 py-3">
+      <div className="max-w-[92%] min-w-0 rounded-2xl rounded-tl-md bg-surface-2 px-4 py-3 sm:max-w-[85%]">
         {showRoute && message.route && (
           <div className="mb-1.5">
             <RouteBadge route={message.route} />
           </div>
         )}
-        <div className="leading-relaxed break-words whitespace-pre-line">
-          {withCitationLinks(message.content, citations, basePath, onCite)}
-          {streaming && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-primary align-middle" />}
-        </div>
+        <Markdown
+          text={message.content}
+          citations={citations}
+          basePath={basePath}
+          streaming={streaming}
+          onCite={onCite}
+        />
         {citations.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {groupByPage(citations).map(({ key, numbers, c }) => (

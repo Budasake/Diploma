@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import Link from "next/link";
-import { FileText, FileUp, LoaderCircle, RotateCw, Trash2 } from "lucide-react";
+import { CalendarClock, Eye, EyeOff, FileText, FileUp, Info, LoaderCircle, RotateCw, Trash2 } from "lucide-react";
 import FormAlert from "@/components/auth/FormAlert";
 import MaterialStatusBadge from "@/components/materials/MaterialStatusBadge";
+import VisibilityBadge from "@/components/materials/VisibilityBadge";
 import { NETWORK_ERROR, errorMessageFrom, messageForCode } from "@/lib/api-errors";
-import { formatDate, formatSize } from "@/lib/format";
-import type { Material, Topic } from "@/lib/types";
+import { formatDate, formatDateTime, formatSize, toLocalInput } from "@/lib/format";
+import { visibilityOf, type Material, type Topic } from "@/lib/types";
 
 const MAX_MB = 50;
 const ALLOWED = ["pdf", "docx"];
@@ -15,9 +16,21 @@ const POLL_MS = 2000;
 
 type Upload = { key: string; name: string; progress: number };
 
+/** Tomorrow 09:00 — the default time offered when scheduling. */
+function tomorrowMorning(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return toLocalInput(d);
+}
+
 /**
  * Teacher's materials panel: drop/choose files → upload with a progress bar →
  * the list shows each file's processing status and refreshes itself until all are done.
+ *
+ * New files are hidden from students. The teacher publishes them (now), schedules
+ * them (they unlock by themselves at that time) or hides them again — one file at
+ * a time or several selected files at once.
  */
 export default function MaterialsManager({
   courseId,
@@ -33,6 +46,11 @@ export default function MaterialsManager({
   const [errors, setErrors] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [scheduling, setScheduling] = useState<number[] | null>(null); // ids being scheduled
+  const [when, setWhen] = useState(tomorrowMorning);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listUrl = `/api/courses/${courseId}/materials`;
 
@@ -128,6 +146,48 @@ export default function MaterialsManager({
     }
   }
 
+  /** Publish now (`at` = now), schedule (`at` later) or hide (`at` = null). */
+  async function setVisibility(ids: number[], at: Date | null) {
+    if (!ids.length) return;
+    setPublishing(true);
+    setErrors([]);
+    setNotice(null);
+    try {
+      const res = await fetch(`${listUrl}/publish`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ material_ids: ids, published_at: at ? at.toISOString() : null }),
+      });
+      if (!res.ok) {
+        setErrors([await errorMessageFrom(res)]);
+        return;
+      }
+      const changed = new Map(((await res.json()) as Material[]).map((m) => [m.id, m]));
+      setMaterials((ms) => ms.map((m) => changed.get(m.id) ?? m));
+      const n = ids.length === 1 ? `«${materials.find((m) => m.id === ids[0])?.filename}»` : `${ids.length} файл`;
+      setNotice(
+        at === null
+          ? `${n} оюутнаас нуугдлаа.`
+          : at.getTime() > Date.now()
+            ? `${n} ${formatDateTime(at)}-д оюутанд нээгдэнэ.`
+            : `${n} оюутанд нээгдлээ.`,
+      );
+      setSelected([]);
+      setScheduling(null);
+    } catch {
+      setErrors([NETWORK_ERROR]);
+    } finally {
+      setPublishing(false);
+    }
+  }
+
+  function toggle(id: number) {
+    setSelected((sel) => (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]));
+  }
+
+  const hiddenCount = materials.filter((m) => visibilityOf(m) === "hidden").length;
+  const allSelected = materials.length > 0 && selected.length === materials.length;
+
   async function act(material: Material, action: "delete" | "reprocess") {
     if (action === "delete" && !confirm(`«${material.filename}» файлыг устгах уу?`)) return;
     setBusyId(material.id);
@@ -197,82 +257,234 @@ export default function MaterialsManager({
         </div>
       ))}
 
+      {notice && (
+        <p
+          role="status"
+          className="rounded-xl bg-primary-soft px-4 py-3 text-sm font-medium text-primary-soft-foreground"
+        >
+          {notice}
+        </p>
+      )}
+
+      {hiddenCount > 0 && (
+        <p className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            <strong>{hiddenCount} файл</strong> оюутанд харагдахгүй байна. Шинээр оруулсан файл нууц байдаг — «Нийтлэх»
+            дарж одоо нээх, эсвэл «Товлох»-оор нээгдэх өдрийг сонгоно уу. AI туслах ч зөвхөн нийтэлсэн файлаас хариулна.
+          </span>
+        </p>
+      )}
+
       {/* Files */}
       {materials.length === 0 && uploads.length === 0 ? (
         <p className="text-center text-sm text-muted">Одоогоор материал оруулаагүй байна.</p>
       ) : (
-        <ul className="glass divide-y divide-border overflow-hidden rounded-2xl">
-          {materials.map((m) => (
-            <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
-              <FileText className="h-5 w-5 shrink-0 text-muted" />
-              <div className="min-w-0 flex-1">
-                <Link
-                  href={`/teacher/courses/${courseId}/materials/${m.id}`}
-                  className="block max-w-full truncate font-medium hover:underline"
-                >
-                  {m.filename}
-                </Link>
-                <p className="text-xs text-muted">
-                  {m.file_type.toUpperCase()} · {formatSize(m.size_bytes)}
-                  {m.page_count != null && ` · ${m.page_count} хуудас`}
-                  {m.status === "ready" && ` · ${m.chunk_count} хэсэг`} · {formatDate(m.created_at)}
-                </p>
-                {m.status === "no_text" && (
-                  <p className="mt-1 text-xs text-amber-800">
-                    Файлаас текст уншигдсангүй (скан хийсэн зураг байж магадгүй). Тексттэй хувилбарыг оруулна уу.
-                  </p>
-                )}
-                {m.status === "failed" && (
-                  <p className="mt-1 text-xs text-red-700">
-                    {m.error === "interrupted"
-                      ? "Сервер дахин эхэлсэн тул боловсруулалт тасарсан."
-                      : "Файлыг уншихад алдаа гарлаа. Дахин боловсруулж үзнэ үү."}
-                  </p>
-                )}
-              </div>
-              {topics.length > 0 && (
-                <select
-                  value={m.topic_id ?? ""}
-                  onChange={(e) => setTopic(m, e.target.value)}
-                  aria-label={`${m.filename}-ийн сэдэв`}
-                  className="max-w-40 min-w-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs outline-none focus:border-primary"
-                >
-                  <option value="">Сэдэвгүй</option>
-                  {topics.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.title}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <MaterialStatusBadge status={m.status} />
-              <div className="flex items-center">
-                {(m.status === "failed" || m.status === "no_text") && (
-                  <button
-                    type="button"
-                    onClick={() => act(m, "reprocess")}
-                    disabled={busyId === m.id}
-                    aria-label={`${m.filename}-г дахин боловсруулах`}
-                    title="Дахин боловсруулах"
-                    className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
-                  >
-                    <RotateCw className="h-4 w-4" />
-                  </button>
-                )}
+        <div className="glass overflow-hidden rounded-2xl">
+          {/* Toolbar: select all + actions for the selected files */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/50 px-4 py-2.5 sm:px-5">
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={() => setSelected(allSelected ? [] : materials.map((m) => m.id))}
+                className="h-4 w-4 cursor-pointer accent-[var(--primary)]"
+              />
+              {selected.length ? `${selected.length} сонгосон` : "Бүгдийг сонгох"}
+            </label>
+            {selected.length > 0 && (
+              <div className="ml-auto flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => act(m, "delete")}
-                  disabled={busyId === m.id || m.status === "processing"}
-                  aria-label={`${m.filename}-г устгах`}
-                  title="Устгах"
-                  className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50"
+                  onClick={() => setVisibility(selected, new Date())}
+                  disabled={publishing}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
                 >
-                  {busyId === m.id ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                  <Eye className="h-4 w-4" aria-hidden="true" /> Нийтлэх
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWhen(tomorrowMorning());
+                    setScheduling(selected);
+                  }}
+                  disabled={publishing}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium transition-colors hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" /> Товлох
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibility(selected, null)}
+                  disabled={publishing}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 text-sm font-medium transition-colors hover:bg-surface-2 disabled:opacity-50"
+                >
+                  <EyeOff className="h-4 w-4" aria-hidden="true" /> Нуух
                 </button>
               </div>
-            </li>
-          ))}
-        </ul>
+            )}
+          </div>
+
+          {scheduling && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (when) setVisibility(scheduling, new Date(when));
+              }}
+              className="flex flex-wrap items-end gap-3 border-b border-border bg-amber-50/60 px-4 py-3 sm:px-5"
+            >
+              <label className="text-sm">
+                <span className="mb-1 block font-medium">
+                  {scheduling.length === 1
+                    ? `«${materials.find((m) => m.id === scheduling[0])?.filename}» нээгдэх цаг`
+                    : `${scheduling.length} файл нээгдэх цаг`}
+                </span>
+                <input
+                  type="datetime-local"
+                  required
+                  value={when}
+                  onChange={(e) => setWhen(e.target.value)}
+                  className="h-10 rounded-lg border border-border bg-surface px-3 outline-none focus:border-primary"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={publishing}
+                className="h-10 cursor-pointer rounded-lg bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+              >
+                Товлох
+              </button>
+              <button
+                type="button"
+                onClick={() => setScheduling(null)}
+                className="h-10 cursor-pointer rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-foreground"
+              >
+                Болих
+              </button>
+              <p className="w-full text-xs text-muted">Тэр цагт файл өөрөө оюутанд нээгдэж, хуанлид харагдана.</p>
+            </form>
+          )}
+
+          <ul className="divide-y divide-border">
+            {materials.map((m) => (
+              <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(m.id)}
+                  onChange={() => toggle(m.id)}
+                  aria-label={`${m.filename}-г сонгох`}
+                  className="h-4 w-4 shrink-0 cursor-pointer accent-[var(--primary)]"
+                />
+                <FileText className="h-5 w-5 shrink-0 text-muted" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/teacher/courses/${courseId}/materials/${m.id}`}
+                    className="block max-w-full truncate font-medium hover:underline"
+                  >
+                    {m.filename}
+                  </Link>
+                  <p className="text-xs text-muted">
+                    {m.file_type.toUpperCase()} · {formatSize(m.size_bytes)}
+                    {m.page_count != null && ` · ${m.page_count} хуудас`}
+                    {m.status === "ready" && ` · ${m.chunk_count} хэсэг`} · {formatDate(m.created_at)}
+                  </p>
+                  {m.status === "no_text" && (
+                    <p className="mt-1 text-xs text-amber-800">
+                      Файлаас текст уншигдсангүй (скан хийсэн зураг байж магадгүй). Тексттэй хувилбарыг оруулна уу.
+                    </p>
+                  )}
+                  {m.status === "failed" && (
+                    <p className="mt-1 text-xs text-red-700">
+                      {m.error === "interrupted"
+                        ? "Сервер дахин эхэлсэн тул боловсруулалт тасарсан."
+                        : "Файлыг уншихад алдаа гарлаа. Дахин боловсруулж үзнэ үү."}
+                    </p>
+                  )}
+                </div>
+                {topics.length > 0 && (
+                  <select
+                    value={m.topic_id ?? ""}
+                    onChange={(e) => setTopic(m, e.target.value)}
+                    aria-label={`${m.filename}-ийн сэдэв`}
+                    className="max-w-40 min-w-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs outline-none focus:border-primary"
+                  >
+                    <option value="">Сэдэвгүй</option>
+                    {topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {m.status !== "ready" && <MaterialStatusBadge status={m.status} />}
+                <VisibilityBadge material={m} />
+                <div className="flex items-center">
+                  {visibilityOf(m) === "published" ? (
+                    <button
+                      type="button"
+                      onClick={() => setVisibility([m.id], null)}
+                      disabled={publishing}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+                    >
+                      <EyeOff className="h-4 w-4" aria-hidden="true" /> Нуух
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setVisibility([m.id], new Date())}
+                      disabled={publishing}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-lg bg-primary-soft px-2.5 text-sm font-semibold text-primary-soft-foreground transition-colors hover:bg-primary hover:text-white disabled:opacity-50"
+                    >
+                      <Eye className="h-4 w-4" aria-hidden="true" /> Нийтлэх
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWhen(
+                        m.published_at && visibilityOf(m) === "scheduled"
+                          ? toLocalInput(new Date(m.published_at))
+                          : tomorrowMorning(),
+                      );
+                      setScheduling([m.id]);
+                    }}
+                    aria-label={`${m.filename}-г товлох`}
+                    title="Нээгдэх цагийг товлох"
+                    className="cursor-pointer rounded-lg p-2.5 text-muted transition-colors hover:bg-surface-2 hover:text-foreground"
+                  >
+                    <CalendarClock className="h-4 w-4" />
+                  </button>
+                  {(m.status === "failed" || m.status === "no_text") && (
+                    <button
+                      type="button"
+                      onClick={() => act(m, "reprocess")}
+                      disabled={busyId === m.id}
+                      aria-label={`${m.filename}-г дахин боловсруулах`}
+                      title="Дахин боловсруулах"
+                      className="rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground disabled:opacity-50"
+                    >
+                      <RotateCw className="h-4 w-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => act(m, "delete")}
+                    disabled={busyId === m.id || m.status === "processing"}
+                    aria-label={`${m.filename}-г устгах`}
+                    title="Устгах"
+                    className="rounded-lg p-2 text-muted hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50"
+                  >
+                    {busyId === m.id ? (
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );

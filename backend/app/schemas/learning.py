@@ -52,6 +52,27 @@ class QuizQuestionOut(BaseModel):
     options: list[str]
 
 
+class PracticeQuestionOut(QuizQuestionOut):
+    """The «check yourself» question under a chat answer — still no correct answer."""
+
+    material_id: int
+    filename: str
+    page: int | None
+
+
+class PracticeCheck(BaseModel):
+    chosen_index: int = Field(ge=0, le=3)
+
+
+class PracticeResult(BaseModel):
+    correct: bool
+    correct_index: int
+    explanation: str | None
+    material_id: int
+    filename: str
+    page: int | None
+
+
 class QuizStartOut(BaseModel):
     attempt_id: int
     topic_id: int | None

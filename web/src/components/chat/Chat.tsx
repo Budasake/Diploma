@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ExternalLink, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import { CornerDownRight, GraduationCap, ExternalLink, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import MessageBubble from "@/components/chat/MessageBubble";
+import PracticeCard from "@/components/chat/PracticeCard";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
-import type { ChatMessage, Citation, Conversation, ConversationDetail, Route } from "@/lib/types";
+import type { ChatMessage, Citation, Conversation, ConversationDetail, PracticeQuestion, Route } from "@/lib/types";
 
 const EXAMPLES = ["Энэ хичээл юуг судалдаг вэ?", "Ирц хэдэн оноотой вэ?", "Хийсвэр машин гэж юу вэ?"];
 
@@ -36,13 +37,20 @@ export default function Chat({
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<Citation | null>(null); // PDF page open beside the chat
+  // Follow-up questions under the newest answer (built by the backend from approved content).
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  // «Өөрийгөө шалгах» question about the newest answer's cited pages.
+  // Offered as a button; the card opens only when the student asks for it.
+  const [practice, setPractice] = useState<PracticeQuestion | null>(null);
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const shownPractice = useRef<Set<number>>(new Set()); // questions already opened in this conversation
   const bottomRef = useRef<HTMLDivElement>(null);
   const busy = draft !== null;
 
   // Keep the newest message in view.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, draft?.content]);
+  }, [messages, draft?.content, suggestions, practice, practiceOpen]);
 
   function openConversation(id: number | null) {
     window.history.replaceState(null, "", id ? `?c=${id}` : "?");
@@ -55,12 +63,18 @@ export default function Chat({
     const detail = (await res.json()) as ConversationDetail;
     setConversationId(detail.id);
     setMessages(detail.messages);
+    setSuggestions([]);
+    setPractice(null);
+    shownPractice.current = new Set();
     openConversation(detail.id);
   }
 
   function newConversation() {
     setConversationId(null);
     setMessages([]);
+    setSuggestions([]);
+    setPractice(null);
+    shownPractice.current = new Set();
     setError(null);
     openConversation(null);
   }
@@ -78,6 +92,8 @@ export default function Chat({
     if (!question || busy) return;
     setError(null);
     setInput("");
+    setSuggestions([]);
+    setPractice(null);
     const tempId = -Date.now();
     setMessages((m) => [
       ...m,
@@ -126,6 +142,11 @@ export default function Chat({
             setDraft((d) => ({ route: d?.route ?? null, content }));
           } else if (event === "done") {
             setMessages((m) => [...m, data.message as ChatMessage]);
+            setSuggestions(Array.isArray(data.suggestions) ? (data.suggestions as string[]) : []);
+            const next = (data.practice as PracticeQuestion | null) ?? null;
+            // Don't offer a question the student already opened in this conversation.
+            setPractice(next && !shownPractice.current.has(next.id) ? next : null);
+            setPracticeOpen(false);
           }
         }
       }
@@ -236,6 +257,46 @@ export default function Chat({
                 {draft.route === "llm" ? "Материалаас хайж, хариулт бичиж байна…" : "Хайж байна…"}
               </div>
             ))}
+          {!busy && practice && practiceOpen && (
+            <PracticeCard
+              key={practice.id}
+              courseId={courseId}
+              basePath={basePath}
+              practice={practice}
+              onCite={setSource}
+            />
+          )}
+          {!busy && (suggestions.length > 0 || (practice && !practiceOpen)) && (
+            <div className="pl-1">
+              <p className="mb-1.5 text-xs font-medium text-muted">Дараа нь:</p>
+              <div className="flex flex-wrap gap-2">
+                {practice && !practiceOpen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      shownPractice.current.add(practice.id);
+                      setPracticeOpen(true);
+                    }}
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full bg-primary-soft px-3.5 py-1.5 text-left text-sm font-semibold text-primary-soft-foreground transition-colors hover:bg-primary hover:text-white"
+                  >
+                    <GraduationCap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Өөрийгөө шалгах
+                  </button>
+                )}
+                {suggestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => send(q)}
+                    className="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-primary/30 bg-surface px-3.5 py-1.5 text-left text-sm text-primary-soft-foreground transition-colors hover:border-primary hover:bg-primary-soft"
+                  >
+                    <CornerDownRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div ref={bottomRef} />
         </div>
 

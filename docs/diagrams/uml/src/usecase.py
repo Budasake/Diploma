@@ -106,7 +106,7 @@ def draw(filename, title, actor_name, items, side):
 TITLE = "AI сургалтын туслах систем"
 
 draw("2.1-usecase-student.svg", TITLE, "Оюутан", [
-    ("reg", "Бүртгүүлэх"),
+    ("reg", "Бүртгүүлэх\n(байгууллага сонгох)"),
     ("login", "Нэвтрэх"),
     ("join", "Хичээлд нэгдэх\n(кодоор)"),
     ("topic", "Сэдэв, материал\nүзэх"),                 # * topics (M5)
@@ -124,6 +124,7 @@ draw("2.1-usecase-student.svg", TITLE, "Оюутан", [
 ])
 
 draw("2.2-usecase-teacher.svg", TITLE, "Багш", [
+    ("reg", "Бүртгүүлэх\n(байгууллага сонгох)"),
     ("login", "Нэвтрэх"),
     ("course", "Хичээл үүсгэх,\nзасах"),
     ("topic", "Сэдэв зохион\nбайгуулах"),               # * M5
@@ -144,11 +145,12 @@ draw("2.2-usecase-teacher.svg", TITLE, "Багш", [
 draw("2.3-usecase-admin.svg", TITLE, "Админ", [
     ("login", "Нэвтрэх"),
     ("users", "Хэрэглэгч\nудирдах"),                    # * M6
+    ("orgs", "Байгууллагын\nжагсаалт удирдах"),
     ("courses", "Бүх хичээлийг\nудирдах"),
     ("usage", "AI ашиглалт\nхарах"),                    # * M6
     ("settings", "Системийн\nтохиргоо"),                # * M6
 ], [
-    ("role", "Багшийн эрх\nолгох", "users", "include"),
+    ("role", "Эрх\nөөрчлөх", "users", "include"),
     ("block", "Хэрэглэгч\nидэвхгүй болгох", "users", "extend"),
     ("cost", "LLM дуудлага,\nтокен харах", "usage", "include"),
 ])

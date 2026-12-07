@@ -19,6 +19,7 @@ from app.api import (
     admin,
     analytics,
     auth,
+    calendar,
     chat,
     courses,
     drafts,
@@ -26,6 +27,7 @@ from app.api import (
     health,
     learning,
     materials,
+    organizations,
     search,
     topics,
 )
@@ -69,3 +71,5 @@ app.include_router(topics.router, prefix="/api")
 app.include_router(learning.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(calendar.router, prefix="/api")
+app.include_router(organizations.router, prefix="/api")

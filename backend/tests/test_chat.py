@@ -14,6 +14,7 @@ from app.ai.router import route_question
 from app.ai.rules import GREETING
 from app.core.db import SessionLocal
 from app.models import CachedAnswer, Course, FaqItem, Message, Route
+from tests.conftest import publish
 from tests.sample_files import make_docx, make_pdf
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -48,10 +49,11 @@ def llm(monkeypatch):
 @pytest.fixture
 def course(teacher):
     course = teacher.post("/api/courses", json={"title": "Программчлал"}).json()
-    teacher.post(
+    material = teacher.post(
         f"/api/courses/{course['id']}/materials",
         files={"file": ("lecture.pdf", LECTURE, "application/pdf")},
-    )
+    ).json()
+    publish(teacher, course["id"], material["id"])
     faq = make_docx(["Асуулт: Ирц хэдэн оноотой вэ?", "Хариулт: 6 оноо."])
     teacher.post(
         f"/api/courses/{course['id']}/faq/import", files={"file": ("faq.docx", faq, DOCX_MIME)}
@@ -86,6 +88,8 @@ def ask(client, course_id, message, conversation_id=None):
         "route": events[1][1]["route"],
         "text": "".join(d["text"] for e, d in events if e == "delta"),
         "message": events[-1][1]["message"],
+        "suggestions": events[-1][1]["suggestions"],
+        "practice": events[-1][1]["practice"],
     }
 
 
@@ -167,10 +171,11 @@ def test_same_question_again_comes_from_the_cache(enrolled_student, course, llm)
 
 def test_cache_is_ignored_after_the_materials_change(teacher, enrolled_student, course, llm):
     ask(enrolled_student, course["id"], ON_TOPIC)
-    teacher.post(
+    new = teacher.post(
         f"/api/courses/{course['id']}/materials",
         files={"file": ("new.pdf", make_pdf(["A brand new lecture page"]), "application/pdf")},
-    )
+    ).json()
+    publish(teacher, course["id"], new["id"])
 
     assert ask(enrolled_student, course["id"], ON_TOPIC)["route"] == "llm"
     assert llm.calls == 2

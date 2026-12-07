@@ -6,7 +6,25 @@ export type User = {
   email: string;
   full_name: string;
   role: Role;
+  organization: Organization | null;
   created_at: string;
+};
+
+export type OrganizationKind = "university" | "school" | "company" | "other";
+
+/** A school / university / company users pick at sign-up (admin keeps the list). */
+export type Organization = { id: number; name: string; kind: OrganizationKind };
+
+/** Admin view of an organization. */
+export type AdminOrganization = Organization & { is_active: boolean; user_count: number; created_at: string };
+
+export const ORGANIZATION_KINDS: OrganizationKind[] = ["university", "school", "company", "other"];
+
+export const organizationKindLabel: Record<OrganizationKind, string> = {
+  university: "Их, дээд сургууль",
+  school: "Сургууль",
+  company: "Компани, байгууллага",
+  other: "Бусад",
 };
 
 /** Matches the backend's CourseOut schema. join_code is only sent to the course's teacher. */
@@ -44,7 +62,49 @@ export type Material = {
   chunk_count: number;
   created_at: string;
   processed_at: string | null;
+  published_at: string | null; // null = hidden from students; future = scheduled
+  visible_now: boolean; // students can open it right now
 };
+
+/** Hidden, scheduled for later, or visible to students. */
+export type Visibility = "hidden" | "scheduled" | "published";
+
+export function visibilityOf(m: Pick<Material, "published_at" | "visible_now">): Visibility {
+  if (m.published_at === null) return "hidden";
+  return new Date(m.published_at).getTime() > Date.now() ? "scheduled" : "published";
+}
+
+// ---------- calendar ----------
+
+export type EventKind = "lesson" | "lab" | "exam" | "deadline" | "other";
+
+export const eventKindLabel: Record<EventKind, string> = {
+  lesson: "Лекц / семинар",
+  lab: "Лаборатори",
+  exam: "Шалгалт",
+  deadline: "Эцсийн хугацаа",
+  other: "Бусад",
+};
+
+export type CalendarItem = {
+  type: "event" | "unlock" | "review";
+  key: string;
+  title: string;
+  starts_at: string;
+  ends_at: string | null;
+  course_id: number;
+  course_title: string;
+  kind: EventKind | null;
+  description: string | null;
+  event_id: number | null;
+  material_id: number | null;
+  unlocked: boolean | null;
+  count: number | null;
+};
+
+export type CalendarCourse = { id: number; title: string; can_manage: boolean };
+
+export type CalendarData = { courses: CalendarCourse[]; items: CalendarItem[] };
 
 /** URL that opens/downloads the original file (PDFs open in the browser). */
 export function materialFileUrl(m: Pick<Material, "id" | "course_id">): string {
@@ -96,6 +156,25 @@ export type ChatMessage = {
 };
 
 export type Conversation = { id: number; title: string; created_at: string; updated_at: string };
+
+/** «Өөрийгөө шалгах» question under a chat answer (approved quiz item, no correct answer yet). */
+export type PracticeQuestion = {
+  id: number;
+  question: string;
+  options: string[];
+  material_id: number;
+  filename: string;
+  page: number | null;
+};
+
+export type PracticeResult = {
+  correct: boolean;
+  correct_index: number;
+  explanation: string | null;
+  material_id: number;
+  filename: string;
+  page: number | null;
+};
 export type ConversationDetail = Conversation & { messages: ChatMessage[] };
 
 // ---------- M4: AI drafts and teacher review ----------
@@ -112,11 +191,27 @@ export type DraftJob = {
   prompt_tokens: number | null;
   output_tokens: number | null;
   pages_used: number | null;
+  stats: DraftJobStats | null;
   created_at: string;
   finished_at: string | null;
 };
 
-type Reviewed = { id: number; material_id: number; review_status: ReviewStatus; reviewed_at: string | null; updated_at: string };
+/** What one generation run added vs. skipped because the material already had it. */
+export type DraftJobStats = {
+  summary: "added" | "kept" | "none";
+  terms_added: number;
+  terms_skipped: number;
+  quiz_added: number;
+  quiz_skipped: number;
+};
+
+type Reviewed = {
+  id: number;
+  material_id: number;
+  review_status: ReviewStatus;
+  reviewed_at: string | null;
+  updated_at: string;
+};
 export type DraftSummary = Reviewed & { content: string };
 export type DraftTerm = Reviewed & { term: string; definition: string; page: number | null };
 export type DraftQuiz = Reviewed & {
@@ -259,6 +354,7 @@ export type AdminUser = {
   full_name: string;
   role: Role;
   is_active: boolean;
+  organization: Organization | null;
   created_at: string;
 };
 

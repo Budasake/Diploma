@@ -3,13 +3,16 @@ Course materials: teachers upload PDF/DOCX files; the server turns them into
 searchable chunks in the background (see app/ingest/pipeline.py).
 
 Who can do what:
-- Teacher of the course (or admin): upload, list all, open, delete, reprocess.
-- Enrolled student: list and open materials that are ready.
+- Teacher of the course (or admin): upload, list all, open, delete, reprocess,
+  publish / schedule / hide. New uploads are hidden until the teacher publishes them.
+- Enrolled student: open materials that are ready and published; the list also shows
+  scheduled ones (locked, with their unlock time) but their files stay closed.
 - Anyone else: 404, as with courses.
 """
 
 import hashlib
 import secrets
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import (
@@ -30,7 +33,7 @@ from app.api.deps import CurrentUser, DbSession
 from app.core.config import get_settings
 from app.ingest.pipeline import process_material, stored_path
 from app.models import Chunk, Course, Material, MaterialStatus, User
-from app.schemas.material import ChunkOut, MaterialOut
+from app.schemas.material import ChunkOut, MaterialOut, PublishRequest
 
 router = APIRouter(prefix="/courses/{course_id}/materials", tags=["materials"])
 
@@ -50,8 +53,8 @@ def _get_material(db: DbSession, course: Course, material_id: int, user: User) -
     material = db.get(Material, material_id)
     if material is None or material.course_id != course.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
-    # Students only see files the AI can already use.
-    if not can_manage(user, course) and material.status != MaterialStatus.ready:
+    # Students only open files that are ready and published (not hidden, not scheduled).
+    if not can_manage(user, course) and not material.is_visible(datetime.now(UTC)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
     return material
 
@@ -61,8 +64,33 @@ def list_materials(course_id: int, user: CurrentUser, db: DbSession) -> list[Mat
     course = get_visible_course(db, course_id, user)
     query = select(Material).where(Material.course_id == course.id).order_by(Material.created_at)
     if not can_manage(user, course):
-        query = query.where(Material.status == MaterialStatus.ready)
+        # Published or scheduled; scheduled ones come back locked (visible_now = false).
+        query = query.where(
+            Material.status == MaterialStatus.ready, Material.published_at.is_not(None)
+        )
     return list(db.scalars(query))
+
+
+@router.post("/publish", response_model=list[MaterialOut])
+def publish_materials(
+    course_id: int, data: PublishRequest, user: CurrentUser, db: DbSession
+) -> list[Material]:
+    """Show files to students now, at a later time (scheduled unlock), or hide them
+    again (`published_at: null`). Works for one file or many at once."""
+    course = get_managed_course(db, course_id, user)
+    materials = list(
+        db.scalars(
+            select(Material).where(
+                Material.course_id == course.id, Material.id.in_(data.material_ids)
+            )
+        )
+    )
+    if len(materials) != len(set(data.material_ids)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
+    for material in materials:
+        material.published_at = data.published_at
+    db.commit()
+    return sorted(materials, key=lambda m: (m.created_at, m.id))
 
 
 @router.post("", response_model=MaterialOut, status_code=status.HTTP_202_ACCEPTED)

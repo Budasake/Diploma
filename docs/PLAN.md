@@ -23,6 +23,10 @@ student, teacher, admin. Thesis evaluation compares it with the old Telegram bot
 | M4 Precompute & review | Teacher-started one-time Gemini drafts (summary, glossary, quiz questions) per material → review queue → `route = precomputed` | ✅ done |
 | M5 Learning | Topics, quizzes, flashcards (Leitner), progress — from approved M4 content, no LLM | ✅ done |
 | M6 Analytics & admin | Teacher analytics (routes, top questions, gaps, tokens); admin users, AI usage, settings, daily LLM limit | ✅ done |
+| M6e No duplicate drafts | Generating again adds only new terms / questions, never a 2nd summary | ✅ done |
+| M6d Richer chat answers | Markdown (lists, tables, code), mermaid diagrams, follow-up buttons + «Өөрийгөө шалгах» question, all without extra LLM calls | ✅ done |
+| M6c Sign-up: role + organization | Students and teachers sign up themselves and pick an organization from the admin's list | ✅ done |
+| M6b Publishing + calendar | Teacher publishes / schedules / hides each material (hidden by default); calendar with events, unlocks and flashcard reviews | ✅ done |
 | **M7 Evaluation** | ~50-question gold set; old bot vs new: LLM-call rate, latency, citation accuracy, correctness | ⏭️ **next** |
 | M8 Deploy + thesis | Hosted frontend/API/Postgres; thesis in LaTeX (MUST Overleaf template) | ⬜ (thesis in parallel) |
 
@@ -168,6 +172,73 @@ that might also answer were counted as misses); a bigger set comes in M7. While 
 often busy (503) and the free quota ran out (429) — the fallback `flash-lite` answered, and it is weaker (once said
 "not found" although the right passage was #1).
 
+## M6e — no duplicate AI drafts (8 Dec 2026)
+- «Шинээр нэмж үүсгэх» (was «Дахин үүсгэх», which deleted every unapproved draft) now only *adds*:
+  - no second summary while one is approved or waiting (a rejected one is replaced);
+  - the prompt lists the existing terms and questions (≤ 80 / 50) and asks for new ones;
+  - code still skips duplicates: same term name or its name in brackets (`_term_keys`), same meaning (embedding
+    cosine ≥ 0.92), or a question worded the same / almost the same (`SequenceMatcher` ≥ 0.85, punctuation ignored).
+    Rejected items count, so the AI doesn't propose them again.
+- `generation_jobs.stats` (migration `99f98535d8bd`): summary added / kept, terms and questions added / skipped — shown
+  on the review page («Нэмсэн: 3 нэр томьёо · Давхардсан тул алгассан: 1 нэр томьёо · Хураангуй байгаа тул…»).
+- Real Gemini check (temporary course, deleted): run 1 → 1 summary, 4 terms, 3 questions; run 2 → summary kept,
+  3 new terms (Push, Pop, Enqueue) + 1 duplicate skipped, 3 new questions.
+- Tests: 4 new in `test_drafts.py`; 227 pass.
+- Term names and titles are **not translated**: the prompt says to keep them in the material's language (English
+  material → `term` = "Stack", "Binary search tree", no Mongolian in brackets); definitions, summary and questions stay
+  Mongolian and may use the English term inside the text. Real Gemini check: Stack, Push, Pop, Queue, Binary search tree.
+
+## M6d — richer, more visual chat answers (8 Dec 2026)
+- Prompt (`ai/prompt.py`): answer first in 1–2 sentences, then Markdown — **bold** key terms, lists for steps, a small
+  table for comparisons, code blocks, `###` only for long answers; a small ```mermaid flowchart (≤ 10 nodes) only
+  when a process / structure really needs it. Chat `max_output_tokens` 1200 → 2000.
+- Renderer (`components/chat/Markdown.tsx`, react-markdown + remark-gfm + remark-breaks): raw HTML is never
+  rendered; [n] markers become citation links (code blocks untouched); code blocks get a language label + copy
+  button. `MermaidDiagram.tsx` loads mermaid only when a diagram appears (`securityLevel: strict`), waits until the
+  stream finishes, and shows the code if the AI's diagram is invalid.
+- Follow-up buttons «Дараа нь асуух» (`ai/suggestions.py`): built in code from the cited materials' approved glossary
+  terms (terms in the answer first) and approved summary. Each is checked with step 1b first, so a click is always
+  answered by `precomputed` — no LLM call. Sent in the SSE `done` event (`suggestions`), not stored.
+- Tests: `test_suggestions.py` (5); 216 pass. Checked in the browser with a temporary student (deleted).
+- «Өөрийгөө шалгах» (on request — a button next to the follow-ups opens the card; a question already opened in the
+  conversation is not offered again): `practice_question()` (`learning/quiz.py`) picks an approved quiz item of
+  the cited materials — cited page first, then ±2 pages, then anywhere in them — and the `done` event sends it
+  without `correct_index`. `POST /courses/{id}/practice/{qid} {chosen_index}` grades on the server and returns the
+  right answer, explanation and source page. Not saved as a quiz attempt (a quick self-check, progress unchanged).
+  Tests: `test_practice.py` (8); 224 pass.
+
+## M6c — sign-up with role + organization (8 Dec 2026)
+- Sign-up now asks «Та хэн бэ?» (Оюутан / Багш cards) and the organization. Teachers work right away (user's
+  choice — no admin approval); admins are still only made by an admin (`role: admin` → 422).
+- New `organizations` table (name unique, kind university / school / company / other, `is_active` = offered at
+  sign-up) + `users.organization_id` (nullable, SET NULL). Migration `4b8fe7e91091` seeds ШУТИС; existing users stay
+  without an organization until the admin sets one.
+- `GET /api/organizations` (public, active only) feeds the form; admin `/admin/organizations` CRUD (delete only when
+  empty → 409 `organization_in_use`, otherwise hide); admin users list: filter, column and create/change organization.
+- Top bar shows «Багш · ШУТИС» (abbreviation in brackets, else the name shortened).
+- Tests: role / organization cases in `test_auth.py`, organization admin tests in `test_admin.py` — 211 pass.
+  Diagrams 03, 05, 06, 12 and thesis 2.1–2.5, 2.7, 3.2, 3.9 updated (20 tables).
+
+## M6b — material publishing + calendar (8 Dec 2026)
+Problem: students saw every file the moment the teacher uploaded it (lecture 5 before lecture 2 was taught).
+- `materials.published_at` (migration `880f40a9d998`): NULL = hidden (default for new uploads), future = scheduled
+  (opens by itself, no cron), past = visible. Existing files got `published_at = created_at`, so nothing disappeared.
+- One rule, `Material.visible()` (ready AND published_at <= now), is used everywhere students or the AI read
+  materials: file list/viewer, chat retrieval, precomputed answers, study, quiz, flashcards and the answer-cache
+  fingerprint (hiding a file automatically stops old cached answers that used it). The teacher's test search and
+  `eval_retrieval` pass `include_hidden=True`.
+- `POST /courses/{id}/materials/publish {material_ids, published_at|null}`: publish now, schedule, or hide many at once.
+  UI: checkboxes + «Нийтлэх / Товлох / Нуух», a badge per file (Нууц / …-д нээгдэнэ / Оюутанд харагдана); students
+  see scheduled files locked with their opening time; the teacher overview warns «N файл оюутанд нууц байна».
+- Calendar: `course_events` table (lesson / lab / exam / deadline / other), teacher CRUD under
+  `/courses/{id}/events`, and `GET /calendar?start&end&course_id` that merges events, material unlocks and (students)
+  flashcard reviews due per day (Ulaanbaatar days, ≤ 100-day range). Pages `/teacher/calendar`, `/student/calendar`:
+  month grid (dots on phones), legend, day agenda, «Удахгүй» list, course filter, deep link `?month=YYYY-MM&course=N`.
+- ui-ux-pro-max checklist pass: visible focus ring, pointer cursors, 150 ms transitions, reduced motion, ≥ 40 px
+  targets, icon + colour (never colour alone), top-bar nav «Хичээлүүд / Хуанли» with the current page marked.
+- Tests: `test_publishing.py` (9), `test_calendar.py`; upload helpers publish by default — 198 backend tests pass.
+  Diagrams 03, 06, 12, 14 and thesis figure 3.9 updated (19 tables).
+
 ## UI redesign — "Bright study" (1 Dec 2026)
 Built from the approved mockups (design canvas «AI Туслах — шинэ UI mockup»): light, mostly light blue, mobile-first.
 - Theme: new tokens in `web/src/app/globals.css` (light-blue background `#EEF5FF`, white cards, primary `#1F6FE5`,
@@ -185,8 +256,7 @@ Built from the approved mockups (design canvas «AI Туслах — шинэ UI
 - Quiz: big options + a 1…N question grid. Flashcards: new card, «Мэдэхгүй / Мэднэ (N хоногийн дараа)», «Миний
   хайрцагнууд» Leitner box chart — `GET /flashcards` now also returns `boxes` (cards per box 1…5).
 - Checked in a headless browser with real data (desktop + phone); 181 backend tests, lint, build, tsc pass.
-- Not done yet (from the brainstorm): richer chat answers (formatting, code blocks, diagrams, follow-up buttons,
-  practice question under the answer); thesis screenshots in `docs/diagrams/ui/` still show the old dark UI.
+- Not done yet (from the brainstorm): nothing from the chat list (richer answers + practice question done in M6d); thesis screenshots in `docs/diagrams/ui/` still show the old dark UI.
 
 ## M6 — analytics + admin (30 Nov 2026)
 **Idea:** the router already logs every answer (route, latency, tokens). M6 turns that log into pages: the teacher
@@ -272,7 +342,7 @@ drafts; only approved ones reach students and the router. One LLM call is then s
   mode with a **JSON schema** (without it Gemini once wrapped the object in a list) and a 180 s limit; more terms /
   questions for bigger files. Code checks every item: page numbers that don't exist → None, quiz questions need 4
   different options and a valid answer, duplicate terms dropped, options **shuffled** (models put the right answer
-  first). Regenerating replaces drafts/rejected items but keeps approved ones.
+  first). Generating again only adds new items (see M6e).
 - `llm.generate_json()` — same model plan (fallback, retry) as the chat, JSON output, longer timeout.
 - API `backend/app/api/drafts.py`: `POST /courses/{id}/materials/{mid}/drafts` (202, background job; 409
   `material_not_ready` / `drafts_running`), `GET /courses/{id}/drafts` (newest job per file + all items, filter by
@@ -321,7 +391,7 @@ built and differs, update the diagram (or the code) so they match.
 **Design decisions fixed by the diagrams (for M4–M8):**
 - AI drafts are **started by the teacher** («AI ноорог үүсгэх») after a material is `ready`, run as a background
   `generation_jobs` row, saved with `review_status = draft`; only `approved` rows reach students, quizzes, flashcards
-  and the router's `precomputed` step. Rejected drafts can be regenerated.
+  and the router's `precomputed` step. Generating again adds only new items (M6e).
 - New route value `precomputed`; `messages.route` = rule | precomputed | faq | cache | not_found | llm | error.
 - Database grows to **18 tables**: + `topics` (and `materials.topic_id`), `generation_jobs`, `summaries`,
   `glossary_terms`, `quiz_questions`, `quiz_attempts`, `quiz_answers`, `flashcard_reviews` (Leitner box,

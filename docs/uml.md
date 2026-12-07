@@ -87,6 +87,7 @@ classDiagram
         -password_hash : String
         -role : UserRole
         -is_active : bool
+        -organization : Organization
         +register() void
         +login() void
         +logout() void
@@ -261,9 +262,9 @@ sequenceDiagram
     participant D as Database
 
     alt Бүртгэлгүй бол
-        U->>UI: 1: Бүртгүүлэх(нэр, и-мэйл, нууц үг)
+        U->>UI: 1: Бүртгүүлэх(эрх, байгууллага, нэр, и-мэйл, нууц үг)
         UI->>A: 1.1: register(data)
-        A->>D: 1.1.1: И-мэйл бүртгэлтэй эсэхийг шалгах
+        A->>D: 1.1.1: И-мэйл давхардал, байгууллагыг шалгах
         D-->>A: 1.1.2: boolean
         alt И-мэйл бүртгэлтэй бол
             A-->>UI: 1.1.3: 409 email_taken
@@ -271,7 +272,7 @@ sequenceDiagram
         else Шинэ и-мэйл бол
             A->>D: 1.1.5: hash_password() → хэрэглэгч хадгалах
             A-->>UI: 1.1.6: JWT cookie + хэрэглэгч
-            UI-->>U: 1.1.7: Оюутны самбар руу шилжих
+            UI-->>U: 1.1.7: Оюутан эсвэл багшийн самбар руу шилжих
         end
     else Бүртгэлтэй бол
         U->>UI: 2: Нэвтрэх(и-мэйл, нууц үг)
@@ -290,7 +291,8 @@ sequenceDiagram
     end
 ```
 
-> Хэрэглэгч бүртгүүлэх үед систем и-мэйл давхардаж буй эсэхийг шалгаж, нууц үгийг Argon2 алгоритмаар хэшлэн
+> Хэрэглэгч бүртгүүлэхдээ оюутан эсвэл багш эсэхээ болон байгууллагаа (админы жагсаалтаас) сонгоно. Систем
+> и-мэйл давхардаж буй эсэх, байгууллага идэвхтэй эсэхийг шалгаж, нууц үгийг Argon2 алгоритмаар хэшлэн
 > хадгална. Нэвтрэх үед нууц үгийг хэштэй харьцуулж, зөв бол JWT токеныг httpOnly cookie-д хийж буцаана.
 > Ингэснээр JavaScript токеныг уншиж чадахгүй тул аюулгүй байдал хангагдана.
 
@@ -350,7 +352,7 @@ sequenceDiagram
 flowchart TD
     start((" ")) --> home(Нүүр хуудас)
     home --> d1{Бүртгэлтэй эсэх}
-    d1 -- Үгүй --> reg(Бүртгүүлэх: нэр, и-мэйл,<br/>нууц үг оруулах)
+    d1 -- Үгүй --> reg(Бүртгүүлэх: оюутан/багш,<br/>байгууллага, нэр, и-мэйл, нууц үг)
     reg --> d2{И-мэйл<br/>давхардсан эсэх}
     d2 -- Тийм --> reg
     d2 -- Үгүй --> role
@@ -460,6 +462,7 @@ classDiagram
     class AdminPages {
         <<boundary>>
         +manageUsers() void
+        +manageOrganizations() void
         +showUsage() void
     }
 
@@ -747,14 +750,15 @@ sequenceDiagram
     DC->>D: 1.2: GenerationJob хадгалах (status = running)
     DC-->>UI: 1.3: 202 Accepted
     DC-)DG: 1.4: run_job() (background)
-    DG->>D: 1.5: Материалын хэсгүүдийг (Chunk) унших
+    DG->>D: 1.5: Материалын хэсгүүд, өмнө үүсгэсэн ноорог унших
     loop Хураангуй, нэр томьёо, сорилын асуулт
-        DG->>G: 1.6: JSON хэлбэрээр ноорог хүсэх
+        DG->>G: 1.6: JSON хэлбэрээр ноорог хүсэх (байгааг давтахгүй)
         G-->>DG: 1.7: Ноорог (JSON)
         DG->>DG: 1.8: JSON шалгах, хуудасны дугаар холбох
     end
-    DG->>D: 1.9: Summary, GlossaryTerm, QuizQuestion хадгалах (status = draft)
-    DG->>D: 1.10: GenerationJob = done, токены тоо
+    DG->>DG: 1.9: Давхардсан нэр томьёо, асуултыг алгасах
+    DG->>D: 1.10: Зөвхөн шинийг хадгалах (status = draft)
+    DG->>D: 1.11: GenerationJob = done, токен, нэмсэн / алгассан тоо
     T->>UI: 2: Хянах дараалал нээх
     UI->>DC: 2.1: list_drafts(status = draft)
     DC-->>UI: 2.2: Ноорог жагсаалт (эх хуудасны хамт)
@@ -775,7 +779,8 @@ sequenceDiagram
 > Материал бүрт Gemini-г зөвхөн нэг удаа дуудаж хураангуй, нэр томьёо, сорилын асуултын ноорог үүсгэнэ.
 > Ноорог бүр эх хуудасны дугаартай тул багш хялбар шалгана. Багш баталсан агуулгыг дараа нь хариулт
 > чиглүүлэгч (precomputed алхам), сорил, флэшкарт LLM дуудалгүйгээр олон удаа ашиглана — ингэснээр нэг удаагийн
-> зардлаар олон оюутанд үйлчилнэ.
+> зардлаар олон оюутанд үйлчилнэ. Багш дахин үүсгэхэд систем зөвхөн шинэ зүйл нэмнэ: хураангуй байгаа бол
+> дахин бичихгүй, ижил эсвэл бараг ижил нэр томьёо, асуултыг алгасна.
 
 ---
 
@@ -872,27 +877,29 @@ flowchart TD
 <!-- file: 3.9-database-schema -->
 ```mermaid
 erDiagram
-    courses ||--o{ answer_cache : "course_id"
-    users ||--o{ quiz_attempts : "student_id"
-    materials ||--o{ chunks : "material_id"
-    quiz_attempts ||--o{ quiz_answers : "attempt_id"
-    courses ||--o{ materials : "course_id"
-    glossary_terms ||--o{ flashcard_reviews : "term_id"
-    users ||--o{ enrollments : "student_id"
-    conversations ||--o{ messages : "conversation_id"
-    courses ||--o{ faq_items : "course_id"
-    courses ||--o{ topics : "course_id"
-    courses ||--o{ enrollments : "course_id"
-    materials ||--o{ generation_jobs : "material_id"
-    users ||--o{ courses : "teacher_id"
-    materials ||--o{ quiz_questions : "material_id"
     users ||--o{ flashcard_reviews : "student_id"
     materials ||--o{ glossary_terms : "material_id"
-    users ||--o{ conversations : "user_id"
-    quiz_questions ||--o{ quiz_answers : "question_id"
+    courses ||--o{ enrollments : "course_id"
+    courses ||--o{ materials : "course_id"
+    courses ||--o{ topics : "course_id"
+    courses ||--o{ course_events : "course_id"
+    courses ||--o{ answer_cache : "course_id"
+    users ||--o{ enrollments : "student_id"
+    quiz_attempts ||--o{ quiz_answers : "attempt_id"
+    materials ||--o{ generation_jobs : "material_id"
+    users ||--o{ courses : "teacher_id"
     topics |o--o{ materials : "topic_id"
-    courses ||--o{ conversations : "course_id"
     materials ||--o| summaries : "material_id"
+    users ||--o{ conversations : "user_id"
+    users ||--o{ quiz_attempts : "student_id"
+    quiz_questions ||--o{ quiz_answers : "question_id"
+    courses ||--o{ conversations : "course_id"
+    materials ||--o{ quiz_questions : "material_id"
+    materials ||--o{ chunks : "material_id"
+    conversations ||--o{ messages : "conversation_id"
+    glossary_terms ||--o{ flashcard_reviews : "term_id"
+    courses ||--o{ faq_items : "course_id"
+    organizations |o--o{ users : "organization_id"
 
     users {
         int id PK
@@ -900,6 +907,13 @@ erDiagram
         varchar full_name
         varchar password_hash
         user_role role
+        boolean is_active
+        int organization_id FK
+    }
+    organizations {
+        int id PK
+        varchar name UK
+        organization_kind kind
         boolean is_active
     }
     courses {
@@ -928,6 +942,15 @@ erDiagram
         varchar content_hash
         material_status status
         int page_count
+        timestamptz published_at
+    }
+    course_events {
+        int id PK
+        int course_id FK
+        varchar title
+        event_kind kind
+        timestamptz starts_at
+        timestamptz ends_at
     }
     chunks {
         int id PK
@@ -1033,11 +1056,14 @@ erDiagram
     }
 ```
 
-> Өгөгдлийн сан 18 хүснэгтээс бүрдэнэ. Зураг дээр 17 хүснэгтийн гол багануудыг харуулав; бусадтай холбоогүй
+> Өгөгдлийн сан 20 хүснэгтээс бүрдэнэ. Зураг дээр 19 хүснэгтийн гол багануудыг харуулав; бусадтай холбоогүй
 > системийн тохиргооны `system_settings` хүснэгтийг орхисон. `chunks`, `faq_items`, `glossary_terms`, `answer_cache`
 > хүснэгтүүд 384 хэмжээст утгын векторыг pgvector өргөтгөлөөр хадгалж, HNSW индексээр хурдан хайна. AI-аар
 > үүсгэсэн агуулга `review_status` (draft / approved / rejected) төлөвтэй. `messages.route` болон
 > `generation_jobs`-ийн токены тоо нь LLM-ийн зардал, хэмнэлтийг үнэлэх гол өгөгдөл болно.
+> `materials.published_at` нь материал оюутанд хэзээ нээгдэхийг заана (NULL — нууц, ирээдүйн огноо — товлосон);
+> `course_events` хүснэгт хуанлийн хичээл, лаборатори, шалгалт, эцсийн хугацааг хадгална. `organizations` нь
+> админы удирддаг сургууль, их сургууль, компанийн жагсаалт бөгөөд хэрэглэгч бүртгүүлэхдээ нэгийг нь сонгоно.
 
 ---
 
@@ -1101,7 +1127,7 @@ flashcards, analytics, admin) when they exist.
 |---|---|---|
 | 3.11: Системийн нүүр хуудас | `ui/01-home.png` | Нэвтрээгүй хэрэглэгчид системийн боломж, ажиллах зарчмыг танилцуулна. |
 | 3.12: Нэвтрэх хуудасны интерфейс | `ui/02-login.png` | Бүртгэлтэй хэрэглэгч и-мэйл, нууц үгээр нэвтэрнэ. |
-| 3.13: Бүртгүүлэх хуудасны интерфейс | `ui/03-register.png` | Оюутан нэр, и-мэйл, нууц үгээ оруулж бүртгүүлнэ. |
+| 3.13: Бүртгүүлэх хуудасны интерфейс | `ui/03-register.png` | Оюутан эсвэл багш эрхээ, байгууллагаа сонгож, нэр, и-мэйл, нууц үгээ оруулж бүртгүүлнэ. |
 | 3.14: Оюутны хяналтын самбар | `ui/04-student-dashboard.png` | Оюутны элссэн хичээлүүд, кодоор шинэ хичээлд нэгдэх хэсэг. |
 | 3.15: Хичээлийн хуудас (оюутан) | `ui/05-student-course.png` | Хичээлийн FAQ (ангиллаар), материалууд болон AI туслах руу орох товч. |
 | 3.16: AI туслахын чат хуудас | `ui/06-student-chat.png` | Нэг ярианд 4 өөр алхам харагдана: шууд хариулт (rule), багшийн хариулт (faq), материалаас AI хариулт ишлэлтэй (llm), «Материалд олдсонгүй» (not_found). |

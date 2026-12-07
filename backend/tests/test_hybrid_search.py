@@ -5,6 +5,7 @@ import pytest
 
 from app.ai.retrieval import embed_query, extract_keywords, search_hybrid, search_keywords
 from app.core.db import SessionLocal
+from tests.conftest import publish
 from tests.sample_files import make_pdf
 
 PAGES = [
@@ -18,10 +19,11 @@ PAGES = [
 @pytest.fixture
 def course(teacher):
     course = teacher.post("/api/courses", json={"title": "Хайлт"}).json()
-    teacher.post(
+    material = teacher.post(
         f"/api/courses/{course['id']}/materials",
         files={"file": ("lecture.pdf", make_pdf(PAGES), "application/pdf")},
-    )
+    ).json()
+    publish(teacher, course["id"], material["id"])
     return course
 
 

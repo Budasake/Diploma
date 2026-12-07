@@ -22,6 +22,7 @@ class JobOut(BaseModel):
     prompt_tokens: int | None
     output_tokens: int | None
     pages_used: int | None
+    stats: dict | None  # added / skipped-as-duplicate counts, see ai/drafts.py
     created_at: datetime
     finished_at: datetime | None
 

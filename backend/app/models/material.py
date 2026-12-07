@@ -3,7 +3,7 @@ Course materials (files a teacher uploads) and their chunks (small pieces of tex
 with an embedding vector, used later to find the passages that answer a question).
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
@@ -16,6 +16,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    and_,
     func,
     text,
 )
@@ -65,6 +66,11 @@ class Material(Base):
     page_count: Mapped[int | None] = mapped_column(Integer)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
 
+    # When students can see the file. None = hidden (the default after upload, so the
+    # teacher decides); a future time = scheduled, it "unlocks" then by itself. The AI
+    # (chat, study, quizzes, flashcards) uses only visible files, so nothing leaks early.
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -72,6 +78,26 @@ class Material(Base):
     chunks: Mapped[list["Chunk"]] = relationship(
         back_populates="material", cascade="all, delete-orphan", passive_deletes=True
     )
+
+    @classmethod
+    def visible(cls):
+        """SQL condition: ready and published by now — what students and the AI may use."""
+        return and_(
+            cls.status == MaterialStatus.ready,
+            cls.published_at.is_not(None),
+            cls.published_at <= func.now(),
+        )
+
+    def is_visible(self, now: datetime) -> bool:
+        return (
+            self.status == MaterialStatus.ready
+            and self.published_at is not None
+            and self.published_at <= now
+        )
+
+    @property
+    def visible_now(self) -> bool:
+        return self.is_visible(datetime.now(UTC))
 
     def __repr__(self) -> str:
         return f"<Material {self.id} {self.filename} {self.status}>"

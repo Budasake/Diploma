@@ -3,10 +3,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, CheckCheck, FileText, LoaderCircle, Pencil, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, CheckCheck, FileText, LoaderCircle, Pencil, Plus, Sparkles, X } from "lucide-react";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
-import type { DraftQuiz, DraftSummary, DraftTerm, Drafts, Material, ReviewStatus } from "@/lib/types";
+import type { DraftJobStats, DraftQuiz, DraftSummary, DraftTerm, Drafts, Material, ReviewStatus } from "@/lib/types";
 
 const inputClass =
   "w-full rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30";
@@ -151,9 +151,10 @@ export default function DraftReview({
             <button
               type="button"
               disabled={busy !== null || isRunning}
+              title={
+                hasAny ? "Байгаа зүйлсийг устгахгүй. Зөвхөн шинэ нэр томьёо, асуулт нэмнэ; давхардлыг алгасна." : undefined
+              }
               onClick={() => {
-                if (hasAny && !confirm("Батлаагүй ноорог устаж, шинээр үүснэ. Батлагдсан агуулга хэвээр үлдэнэ. Үргэлжлүүлэх үү?"))
-                  return;
                 run("generate", `/api/courses/${courseId}/materials/${material.id}/drafts`, { method: "POST" });
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-brand-gradient px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
@@ -161,16 +162,19 @@ export default function DraftReview({
               {busy === "generate" || isRunning ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : hasAny ? (
-                <RotateCcw className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               ) : (
                 <Sparkles className="h-4 w-4" />
               )}
-              {isRunning ? "Бэлтгэж байна…" : hasAny ? "Дахин үүсгэх" : "AI ноорог үүсгэх"}
+              {isRunning ? "Бэлтгэж байна…" : hasAny ? "Шинээр нэмж үүсгэх" : "AI ноорог үүсгэх"}
             </button>
           </div>
           {isRunning && (
             <p className="mt-3 text-sm text-muted">
-              Gemini материалыг уншиж хураангуй, нэр томьёо, сорилын асуулт бичиж байна. Ихэвчлэн 20–90 секунд болно.
+              {hasAny
+                ? "Gemini байгаа нэр томьёо, асуултыг давтахгүйгээр шинийг бичиж байна. Давхардсаныг автоматаар алгасна."
+                : "Gemini материалыг уншиж хураангуй, нэр томьёо, сорилын асуулт бичиж байна."}{" "}
+              Ихэвчлэн 20–90 секунд болно.
             </p>
           )}
         </div>
@@ -313,7 +317,24 @@ function JobLine({ job }: { job: Drafts["jobs"][number] | undefined }) {
     <>
       Бэлэн · {job.llm_model} · {tokens.toLocaleString("en-US")} токен
       {job.pages_used ? ` · ${job.pages_used} хуудас уншсан` : ""}
+      {job.stats && <StatsLine stats={job.stats} />}
     </>
+  );
+}
+
+/** «Нэмсэн: 3 нэр томьёо, 2 асуулт · Давхардсан тул алгассан: 1 нэр томьёо» */
+function StatsLine({ stats }: { stats: DraftJobStats }) {
+  const list = (terms: number, quiz: number) =>
+    [terms && `${terms} нэр томьёо`, quiz && `${quiz} асуулт`].filter(Boolean).join(", ");
+  const added = list(stats.terms_added, stats.quiz_added);
+  const skipped = list(stats.terms_skipped, stats.quiz_skipped);
+  return (
+    <span className="mt-1 block">
+      {stats.summary === "added" && "Шинэ хураангуй · "}
+      {added ? `Нэмсэн: ${added}` : "Шинэ нэр томьёо, асуулт нэмэгдээгүй"}
+      {skipped && ` · Давхардсан тул алгассан: ${skipped}`}
+      {stats.summary === "kept" && " · Хураангуй байгаа тул дахин бичээгүй"}
+    </span>
   );
 }
 

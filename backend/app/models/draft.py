@@ -56,6 +56,9 @@ class GenerationJob(Base):
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     # How much of the material the AI saw (long files are sampled, see ai/drafts.py).
     pages_used: Mapped[int | None] = mapped_column(Integer)
+    # What the run added vs. skipped as duplicates of existing items, e.g.
+    # {"summary": "kept", "terms_added": 4, "terms_skipped": 2, "quiz_added": 3, "quiz_skipped": 1}.
+    stats: Mapped[dict | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

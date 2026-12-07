@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.models import MaterialStatus
 
@@ -22,6 +22,14 @@ class MaterialOut(BaseModel):
     chunk_count: int
     created_at: datetime
     processed_at: datetime | None
+    published_at: datetime | None  # None = hidden; in the future = scheduled
+    visible_now: bool  # students can open it right now
+
+
+class PublishRequest(BaseModel):
+    material_ids: list[int] = Field(min_length=1, max_length=200)
+    # now → publish, a later time → schedule, null → hide. Must carry a time zone.
+    published_at: AwareDatetime | None
 
 
 class ChunkOut(BaseModel):

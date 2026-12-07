@@ -11,6 +11,7 @@ from sqlalchemy import func, select
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.models import Chunk
+from tests.conftest import publish
 from tests.sample_files import make_docx, make_pdf
 
 PDF = make_pdf(["Variables store values in memory", "Loops repeat a block of code"])
@@ -31,8 +32,16 @@ def enrolled_student(student, course):
     return student
 
 
-def upload(client, course_id, name="lecture1.pdf", data=PDF, mime="application/pdf"):
-    return client.post(f"/api/courses/{course_id}/materials", files={"file": (name, data, mime)})
+def upload(
+    client, course_id, name="lecture1.pdf", data=PDF, mime="application/pdf", published=True
+):
+    """Upload (and, by default, publish so students can see it)."""
+    response = client.post(
+        f"/api/courses/{course_id}/materials", files={"file": (name, data, mime)}
+    )
+    if published and response.status_code == 202:
+        publish(client, course_id, response.json()["id"])
+    return response
 
 
 def materials(client, course_id):

@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Activity, ChevronRight, Settings, Users } from "lucide-react";
+import { Activity, Building2, ChevronRight, Settings, Users } from "lucide-react";
 import { formatNumber } from "@/components/analytics/charts";
 import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
@@ -38,6 +38,7 @@ async function AdminDashboard() {
         ? `Өнөөдөр ${u.today.llm_calls}${u.today.limit ? ` / ${u.today.limit}` : ""} AI дуудлага · 7 хоногт ${formatNumber(u.summary.total)} асуулт`
         : "LLM дуудлага, токен, хэмнэлт",
     },
+    { href: "/admin/organizations", icon: Building2, title: "Байгууллагууд", text: "Бүртгүүлэхэд сонгох сургууль, компаниуд" },
     { href: "/admin/settings", icon: Settings, title: "Тохиргоо", text: "Өдрийн AI хязгаар, бүртгэл нээлттэй эсэх" },
   ];
 
@@ -52,7 +53,7 @@ async function AdminDashboard() {
           AI дуудалгүйгээр (FAQ, кэш, багшийн баталсан агуулга…) хариулсан.
         </p>
       )}
-      <div className="mt-8 grid gap-4 md:grid-cols-3">
+      <div className="mt-8 grid gap-4 md:grid-cols-2">
         {cards.map(({ href, icon: Icon, title, text }) => (
           <Link key={href} href={href} className="glass flex items-center gap-4 rounded-2xl p-5 transition-colors hover:bg-surface-2/60">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary/30 bg-primary-soft text-primary-soft-foreground">

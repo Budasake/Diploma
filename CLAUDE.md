@@ -30,7 +30,8 @@ describe the **whole planned system M0–M8** — follow them when building M4�
 | Frontend `web/` | Next.js 16 App Router, TypeScript, Tailwind 4, lucide-react. Light-blue "Bright study" theme (tokens in `globals.css`; Inter + Manrope) |
 | Backend `backend/` | FastAPI, Python 3.12 (uv), SQLAlchemy 2, Alembic, Pydantic v2 |
 | Database | PostgreSQL 17 (Postgres.app, local) + pgvector. DBs: `diploma` (dev), `diploma_test` (pytest) |
-| Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax), roles student/teacher/admin |
+| Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax), roles student/teacher/admin;
+  students + teachers self-register with an organization from the admin's list, admins only via admin |
 | LLM | **Gemini free tier** `gemini-3.5-flash` (fallback `-lite`), pluggable via `LLM_PROVIDER` in `.env` |
 | Embeddings | local multilingual model `paraphrase-multilingual-MiniLM-L12-v2` (fastembed), no API cost |
 
@@ -59,16 +60,18 @@ backend/app/
                         chat.py (Conversation, Message with route/citations/latency/tokens, CachedAnswer, Route),
                         draft.py (GenerationJob, Summary, GlossaryTerm, QuizQuestion, ReviewStatus, JobStatus),
                         learning.py (Topic, QuizAttempt, QuizAnswer, FlashcardReview); Material.topic_id,
-                        setting.py (SystemSetting key → JSON value)
+                        setting.py (SystemSetting key → JSON value), calendar.py (CourseEvent, EventKind),
+                        organization.py (Organization, OrganizationKind; User.organization_id)
                         — import new models in models/__init__.py
   schemas/              Pydantic request/response models (auth.py, course.py, material.py, faq.py incl. search, chat.py)
   api/deps.py           DbSession, CurrentUser, require_role(...)
   api/health.py         GET /api/health
-  api/auth.py           POST register/login/logout, GET me  (errors are short codes, e.g. "email_taken")
+  api/auth.py           POST register (role student|teacher + organization_id)/login/logout, GET me
+  api/organizations.py  GET /organizations (public sign-up list, active only)  (errors are short codes, e.g. "email_taken")
   api/courses.py        courses CRUD, join by code, students list/remove (no access → 404, not 403);
                         can_manage / get_visible_course / get_managed_course are reused by other routers
   api/materials.py      /courses/{id}/materials: upload (202 + BackgroundTasks), list, one, /chunks?page=, /file,
-                        delete, reprocess
+                        delete, reprocess, POST /publish {material_ids, published_at|null} (publish / schedule / hide)
   api/faq.py            /courses/{id}/faq: list (students too), create/patch/delete, delete all, POST /import (DOCX)
   api/search.py         GET /courses/{id}/search?q= (teacher test search: FAQ + chunks with similarity)
   api/chat.py           POST /courses/{id}/chat → SSE stream (meta, route, delta…, done; heartbeat comments);
@@ -76,11 +79,13 @@ backend/app/
   api/drafts.py         M4: POST materials/{mid}/drafts (202 job), GET drafts, PATCH summaries|glossary|quiz/{id}
                         (edit, approve/reject), POST …/drafts/approve-all, GET /study (students: approved only)
   api/topics.py         M5: topics CRUD, PATCH materials/{mid}/topic
-  api/learning.py       M5: POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
+  api/learning.py       M5: POST practice/{qid} (check the «Өөрийгөө шалгах» question under a chat answer, not saved),
+                        POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
                         POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
-  learning/             quiz.py (build_quiz, grade — server-side), flashcards.py (Leitner boxes, due_cards → also per-box counts)
+  learning/             quiz.py (build_quiz, grade — server-side, practice_question for chat), flashcards.py (Leitner boxes, due_cards → also per-box counts)
+  api/calendar.py       /courses/{id}/events CRUD (teacher), GET /calendar?start&end&course_id (events + unlocks + reviews)
   api/analytics.py      M6: GET /courses/{id}/analytics?days=&students_only= (teacher)
-  api/admin.py          M6: /admin/users (list, create, patch role/active), /admin/usage, /admin/settings (admin only)
+  api/admin.py          M6: /admin/users (list ?organization_id, create, patch role/active/organization), /admin/organizations CRUD, /admin/usage, /admin/settings (admin only)
   analytics/stats.py    load_pairs (question ↔ answer), summarize, per_day, top_questions, not_found_questions, faq_hits
   ingest/               faq.py (Асуулт/Хариулт DOCX → FaqEntry list); parse.py (pypdf/python-docx → pages,
                         legacy Mongolian font fix) → chunking.py (~600 chars, 100 overlap, per page)
@@ -92,10 +97,13 @@ backend/app/
   ai/rules.py           step 1: small-talk replies (whole message must be greeting/thanks/bye/help)
   ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1, 1b, 2–4) or LLMPlan (step 5);
                         passes_gate(): meaning ≥ 0.50, or ≥ 0.40 + a keyword match
-  ai/prompt.py          system prompt, numbered passages, [n] → citations built in code
+  ai/prompt.py          system prompt (Markdown + optional ```mermaid allowed), numbered passages, [n] → citations built in code
+  ai/suggestions.py     follow_ups(): «X гэж юу вэ?» / «file хураангуй» buttons from approved content, each checked
+                        with step 1b (click = no LLM); sent in the SSE `done` event as `suggestions`
   ai/precomputed.py     step 1b: «…хураангуй» / «X гэж юу вэ?» / «сорил өгөөч» → approved content (no LLM)
   ai/drafts.py          M4 DraftGenerator: run_job() (background), material_text() (sampling), parse_drafts() (checks),
-                        SCHEMA (Gemini structured output), save_drafts() (keeps approved)
+                        SCHEMA (Gemini structured output), load_existing() + existing_prompt()
+                        (tell Gemini what exists), save_drafts() (adds only new: one summary, duplicate terms/questions skipped → job.stats)
   ai/llm.py             stream_chat(), generate_json() (drafts, JSON schema) — Gemini (thinking off, fallback model on 429/503/timeout, retry without
                         "thinking off" on 400); pluggable
   scripts/create_user.py
@@ -103,28 +111,37 @@ backend/app/
 backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 004 materials+chunks, 005 faq_items, 006 chat tables,
                             007 pg_trgm + GIN trigram index on lower(chunks.text), 008 AI drafts + generation_jobs
                             + `precomputed` route value, 009 topics + quizzes + flashcards,
-                            010 system_settings
+                            010 system_settings, 011 (880f40a9d998) materials.published_at + course_events,
+                            012 (4b8fe7e91091) organizations + users.organization_id (seeds ШУТИС),
+                            013 (99f98535d8bd) generation_jobs.stats
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
-                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin.py (FakeLLM, fake Gemini client)
+                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin/publishing/calendar.py
+                            (FakeLLM, fake Gemini client); `publish(client, course_id, material_id)`,
+                            `make_organization()` / `organization` fixture in conftest
 web/src/
   app/page.tsx              landing page (components/landing/*, animated ChatPreview)
   app/(auth)/login|register login/register pages (components/auth/*)
   app/student|teacher|admin dashboards; student|teacher/courses/[id] course pages;
                             teacher/courses/[id]/drafts (review), …/progress (students); student/courses/[id]/study,
-                            …/quiz, …/flashcards, …/progress; teacher/courses/[id]/analytics; admin, admin/users|usage|settings
+                            …/quiz, …/flashcards, …/progress; teacher/courses/[id]/analytics; student|teacher/calendar; admin, admin/users|usage|settings|organizations
   components/dashboard/     DashboardShell (top bar + logout)
   components/courses/       CourseCard, CreateCourseForm, JoinCodeCard, JoinCourseForm, StudentsTable, DeleteCourseButton
   components/materials/     MaterialsManager (teacher: drag-drop, XHR upload progress, polls while processing),
                             StudentMaterialList, MaterialStatusBadge, MaterialViewer (PDF at ?page=N + teacher text panel)
   components/faq/           FaqManager (teacher: import/add/edit/delete), FaqList (student, grouped + filter)
   components/search/        SearchTester (teacher test search)
-  components/chat/          Chat (SSE reader, conversation list), MessageBubble (route badge, [n] links, citation chips)
+  components/chat/          Chat (SSE reader, conversation list, follow-up buttons), MessageBubble (route badge, citation chips),
+                            Markdown (react-markdown + gfm + breaks, [n] → citation links, code copy), MermaidDiagram (lazy mermaid),
+                            PracticeCard («Өөрийгөө шалгах», opens from a button under the newest answer)
   components/drafts/        DraftReview (teacher: generate, poll while running, approve / edit / reject, approve all)
   components/study/         StudyView (student: approved summaries + glossary with filter)
   components/learning/      TopicsManager (teacher), QuizRunner, FlashcardDeck, ProgressView (student),
                             StudentsProgressTable (teacher)
   components/analytics/     charts.tsx (ROUTE_STYLE colours, Stat, RouteBreakdown, DayBars — plain CSS bars), AnalyticsView
+  components/calendar/     CalendarView (month grid, agenda, legend, ?month=&course=), EventForm
+  components/dashboard/NavLinks.tsx  top-bar «Хичээлүүд / Хуанли»; components/materials/VisibilityBadge.tsx
+  components/admin/OrganizationsManager.tsx  admin organization list (add, rename, hide, delete if empty)
   components/admin/         UsersManager, UsageView, SettingsForm
   components/courses/CourseTabs.tsx  course header + tab bar on every course page (student / teacher tab sets)
   components/courses/BackLink.tsx  "← back" link (only the PDF viewer pages still use it)
@@ -165,6 +182,11 @@ browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` 
 - **AI drafts:** only `review_status = approved` rows may reach students or the router. Gemini output is never trusted:
   pages are checked against `page_count`, items validated in `parse_drafts()`. Give Gemini a JSON schema for JSON
   answers (without one it once returned `[{...}]`).
+- **Chat answers are Markdown** (rendered by `components/chat/Markdown.tsx`, raw HTML off, mermaid lazy-loaded). Plain
+  FAQ / summary text still works (single newlines kept by remark-breaks). Follow-ups must stay LLM-free (checked by step 1b);
+  the practice question never carries `correct_index` before the student chooses.
+- **Material visibility:** new uploads are hidden (`published_at` NULL). Anything students or the AI read must filter
+  with `Material.visible()` (ready AND published_at <= now); only the teacher's test search uses `include_hidden=True`.
 - **Quizzes:** never send `correct_index` to a student before submit; grade in `learning/quiz.py`. Quiz questions and
   flashcards come only from approved M4 items of `ready` materials (`approved_questions_query`, `approved_terms_query`).
 - **LLM cost guard:** every new Gemini call path must check `llm_limit_reached(db)` first (chat and drafts do).
@@ -179,3 +201,6 @@ browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` 
   ≥ 4.5:1 contrast (on light backgrounds use `*-700/800` shades, never `*-300`). Course pages start with `<CourseTabs>`.
   Students never see router route labels (only the teacher's test chat, `showRoutes`).
 - Tests: one behavior per test; use fixtures `client`, `make_user`; separate `TestClient` per logged-in user.
+- **Skill `ui-ux-pro-max`** (installed as a plugin, third-party, MIT): its scripts need Python ≥3.10 — the Mac's `python3` is 3.9,
+  so run them as `uv run --no-project --python 3.12 python <skill dir>/scripts/search.py "<query>"`. Use it for ideas; the
+  project's own theme tokens and contrast rules above still win.

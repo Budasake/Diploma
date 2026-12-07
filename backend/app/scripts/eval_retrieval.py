@@ -34,10 +34,16 @@ def main() -> None:
         for item in questions:
             vector = embed_query(item["q"])
             if args.mode == "vector":
-                results = search_chunks(db, args.course, vector, limit=args.k)
+                results = search_chunks(db, args.course, vector, limit=args.k, include_hidden=True)
             else:
                 results = search_hybrid(
-                    db, args.course, item["q"], vector, limit=args.k, alpha=args.alpha
+                    db,
+                    args.course,
+                    item["q"],
+                    vector,
+                    limit=args.k,
+                    alpha=args.alpha,
+                    include_hidden=True,  # measure search, not what is published
                 ).hits
             rank = next(
                 (

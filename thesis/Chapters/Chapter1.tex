@@ -1,0 +1,23 @@
+% Бүлэг 1
+\chapter{Онолын судалгаа}
+\label{Chapter1}
+
+\section{Том хэлний загвар ба RAG арга}
+RAG арга нь асуултад хамааралтай баримтын хэсгүүдийг эхлээд хайж олоод, зөвхөн тэдгээрийг LLM-д өгч хариулт бичүүлдэг.
+Ингэснээр хариулт материалд тулгуурлаж, зохиомол мэдээлэл (hallucination) багасна \cite{Reference1}. [ДЭЛГЭРҮҮЛЭХ]
+
+\section{Утгын хайлт ба түлхүүр үгийн хайлт}
+Текстийг 384 хэмжээст утгын вектор болгож (multilingual MiniLM), pgvector өргөтгөлөөр хамгийн ойр векторуудыг хайна.
+Түлхүүр үгийн хайлтад PostgreSQL-ийн pg\_trgm (триграм) ашиглаж, монгол үгийн нөхцөл (өгөгдөл / өгөгдлийн)-ийг тэсвэрлэнэ.
+Хоёрыг хослуулсан \textbf{hybrid хайлт} нь зөвхөн утгын хайлтаас илүү нарийвчлалтай болохыг Бүлэг \ref{Chapter4}-т хэмжив.
+
+\section{Ижил төстэй системүүд}
+[ИЖИЛ ТӨСТЭЙ СИСТЕМҮҮДИЙН ХАРЬЦУУЛАЛТ: ChatGPT, NotebookLM, Khanmigo, өмнөх Telegram бот гэх мэт — давуу, сул тал]
+
+\section{Ашигласан технологи}
+\begin{itemize}
+  \item Frontend: Next.js 16, TypeScript, Tailwind CSS
+  \item Backend: FastAPI (Python 3.12), SQLAlchemy 2, Alembic
+  \item Өгөгдлийн сан: PostgreSQL 17, pgvector, pg\_trgm
+  \item LLM: Google Gemini (gemini-3.5-flash); утгын вектор: локал multilingual MiniLM загвар
+\end{itemize}

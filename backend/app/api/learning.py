@@ -33,6 +33,8 @@ from app.schemas.learning import (
     FlashcardReviewIn,
     FlashcardReviewOut,
     FlashcardsOut,
+    PracticeCheck,
+    PracticeResult,
     ProgressOut,
     QuizQuestionOut,
     QuizResult,
@@ -50,6 +52,32 @@ router = APIRouter(prefix="/courses/{course_id}", tags=["learning"])
 
 def _percent(score: int, total: int) -> int:
     return round(100 * score / total) if total else 0
+
+
+# ---------- practice question under a chat answer ----------
+
+
+@router.post("/practice/{question_id}", response_model=PracticeResult)
+def check_practice(
+    course_id: int, question_id: int, data: PracticeCheck, user: CurrentUser, db: DbSession
+) -> PracticeResult:
+    """Check the «check yourself» question shown under a chat answer. Graded here, so the
+    correct answer reaches the page only after the student chose. Not saved: it's a
+    quick self-check, not a quiz attempt, so it doesn't change progress scores."""
+    course = get_visible_course(db, course_id, user)
+    question = db.scalar(
+        quiz.approved_questions_query(course.id).where(QuizQuestion.id == question_id)
+    )
+    if question is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="question_not_found")
+    return PracticeResult(
+        correct=data.chosen_index == question.correct_index,
+        correct_index=question.correct_index,
+        explanation=question.explanation,
+        material_id=question.material_id,
+        filename=question.material.filename,
+        page=question.page,
+    )
 
 
 # ---------- quiz ----------

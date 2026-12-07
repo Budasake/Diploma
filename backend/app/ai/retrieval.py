@@ -55,14 +55,24 @@ def search_faq(db: Session, course_id: int, vector: list[float], limit: int = 3)
     return [FaqHit(item, round(1 - float(d), 4)) for item, d in rows]
 
 
+def _usable(include_hidden: bool):
+    """Which files search may use: only published ones (students, chat), or every
+    ready file (the teacher's test search, the retrieval evaluation)."""
+    return Material.status == MaterialStatus.ready if include_hidden else Material.visible()
+
+
 def search_chunks(
-    db: Session, course_id: int, vector: list[float], limit: int = 5
+    db: Session,
+    course_id: int,
+    vector: list[float],
+    limit: int = 5,
+    include_hidden: bool = False,
 ) -> list[ChunkHit]:
     distance = Chunk.embedding.cosine_distance(vector)
     rows = db.execute(
         select(Chunk, Material.filename, distance)
         .join(Material, Material.id == Chunk.material_id)
-        .where(Chunk.course_id == course_id, Material.status == MaterialStatus.ready)
+        .where(Chunk.course_id == course_id, _usable(include_hidden))
         .order_by(distance)
         .limit(limit)
     )
@@ -94,7 +104,7 @@ def extract_keywords(question: str, limit: int = 8) -> list[str]:
 
 
 def search_keywords(
-    db: Session, course_id: int, words: list[str], limit: int = 30
+    db: Session, course_id: int, words: list[str], limit: int = 30, include_hidden: bool = False
 ) -> dict[int, float]:
     """chunk id → keyword score: Σ over matched words of (match strength × rarity)."""
     if not words:
@@ -106,15 +116,16 @@ def search_keywords(
         text("SELECT set_config('pg_trgm.word_similarity_threshold', :match, true)"),
         {"match": str(KEYWORD_MATCH)},
     )
+    published = "" if include_hidden else "AND m.published_at <= now()"
     rows = db.execute(
         text(
-            """
+            f"""
             WITH hits AS (
                 SELECT w, ch.id, word_similarity(w, lower(ch.text)) AS s
                 FROM unnest(CAST(:words AS text[])) AS w
                 JOIN chunks ch ON w <% lower(ch.text)
                 JOIN materials m ON m.id = ch.material_id
-                WHERE ch.course_id = :course AND m.status = 'ready'
+                WHERE ch.course_id = :course AND m.status = 'ready' {published}
             ),
             df AS (SELECT w, count(*) AS df FROM hits GROUP BY w),
             n AS (SELECT count(*) AS n FROM chunks WHERE course_id = :course)
@@ -151,6 +162,7 @@ def search_hybrid(
     vector: list[float],
     limit: int = 5,
     alpha: float | None = None,
+    include_hidden: bool = False,
 ) -> HybridResult:
     """Merge meaning and keyword search by score:
 
@@ -161,8 +173,13 @@ def search_hybrid(
     this is plain meaning search.
     """
     alpha = HYBRID_ALPHA if alpha is None else alpha
-    by_meaning = {h.chunk.id: h for h in search_chunks(db, course_id, vector, limit=_POOL)}
-    by_keyword = search_keywords(db, course_id, extract_keywords(question), limit=_POOL)
+    by_meaning = {
+        h.chunk.id: h
+        for h in search_chunks(db, course_id, vector, limit=_POOL, include_hidden=include_hidden)
+    }
+    by_keyword = search_keywords(
+        db, course_id, extract_keywords(question), limit=_POOL, include_hidden=include_hidden
+    )
 
     # Passages found only by keyword still need their meaning similarity.
     missing = [i for i in by_keyword if i not in by_meaning]

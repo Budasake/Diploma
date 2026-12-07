@@ -14,7 +14,6 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Material,
-    MaterialStatus,
     QuizAnswer,
     QuizAttempt,
     QuizQuestion,
@@ -23,14 +22,14 @@ from app.models import (
 
 
 def approved_questions_query(course_id: int, topic_id: int | None = None):
-    """Approved questions of the course's ready materials (optionally one topic)."""
+    """Approved questions of the course's visible (published) materials (optionally one topic)."""
     query = (
         select(QuizQuestion)
         .join(Material, Material.id == QuizQuestion.material_id)
         .where(
             QuizQuestion.course_id == course_id,
             QuizQuestion.review_status == ReviewStatus.approved,
-            Material.status == MaterialStatus.ready,
+            Material.visible(),
         )
     )
     if topic_id is not None:
@@ -92,3 +91,35 @@ def grade(db: Session, attempt: QuizAttempt, answers: dict[int, int | None]) -> 
     attempt.score = sum(i.is_correct for i in items)
     attempt.finished_at = datetime.now(UTC)
     return items
+
+
+def practice_question(
+    db: Session, course_id: int, citations: list[dict], rng: random.Random | None = None
+) -> QuizQuestion | None:
+    """One approved question about what an answer just cited (the «check yourself» card).
+
+    Prefers questions from the cited pages, then nearby pages (±2), then anywhere in
+    the cited materials. None if those materials have no approved questions.
+    """
+    pages: dict[int, set[int]] = {}
+    for c in citations or []:
+        pages.setdefault(c["material_id"], set())
+        if c.get("page"):
+            pages[c["material_id"]].add(c["page"])
+    if not pages:
+        return None
+    questions = list(
+        db.scalars(approved_questions_query(course_id).where(QuizQuestion.material_id.in_(pages)))
+    )
+
+    def distance(q: QuizQuestion) -> int:
+        cited = pages[q.material_id]
+        if not cited or q.page is None:
+            return 3
+        return min(abs(q.page - p) for p in cited)
+
+    for limit in (0, 2, None):
+        pool = [q for q in questions if limit is None or distance(q) <= limit]
+        if pool:
+            return (rng or random).choice(pool)
+    return None

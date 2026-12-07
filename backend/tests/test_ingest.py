@@ -57,7 +57,7 @@ GARBLED = (
 def test_garbled_text_is_detected_and_decoded():
     assert looks_like_legacy_mongolian(GARBLED)
     assert decode_legacy_mongolian(GARBLED) == (
-        "Зорилго: Интерпретаторын үндсийг ойлгох. Хөгжүүлэх хоёр • Өгөгдсөн ХАМЖИЛТ ХҮСЬЕ"
+        "Зорилго: Интерпретаторын үндсийг ойлгох. Хөгжүүлэх хоёр • Өгөгдсөн АМЖИЛТ ХҮСЬЕ"
     )
 
 

@@ -6,18 +6,27 @@ import { LoaderCircle, Plus, Search, UserPlus, X } from "lucide-react";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
 import { formatDate } from "@/lib/format";
-import { roleLabel, type AdminUser, type Role } from "@/lib/types";
+import { roleLabel, type AdminOrganization, type AdminUser, type Role } from "@/lib/types";
 
 const inputClass =
   "w-full min-w-0 rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/30";
 const ROLES: Role[] = ["student", "teacher", "admin"];
 
-/** Admin: find users, create teachers/admins, change role, (de)activate. */
-export default function UsersManager({ users, meId }: { users: AdminUser[]; meId: number }) {
+/** Admin: find users, create teachers/admins, change role and organization, (de)activate. */
+export default function UsersManager({
+  users,
+  organizations,
+  meId,
+}: {
+  users: AdminUser[];
+  organizations: AdminOrganization[];
+  meId: number;
+}) {
   const router = useRouter();
   const [list, setList] = useState(users);
   const [q, setQ] = useState("");
   const [role, setRole] = useState<Role | "">("");
+  const [org, setOrg] = useState("");
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,11 +56,12 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
     const params = new URLSearchParams();
     if (q.trim()) params.set("q", q.trim());
     if (role) params.set("role", role);
+    if (org) params.set("organization_id", org);
     const res = await request("search", `/api/admin/users?${params}`, { cache: "no-store" });
     if (res) setList((await res.json()) as AdminUser[]);
   }
 
-  async function update(user: AdminUser, body: Partial<Pick<AdminUser, "role" | "is_active">>) {
+  async function update(user: AdminUser, body: { role?: Role; is_active?: boolean; organization_id?: number | null }) {
     if (body.is_active === false && !confirm(`${user.full_name}-г идэвхгүй болгох уу? Тэр нэвтэрч чадахгүй болно.`)) return;
     if (body.role && !confirm(`${user.full_name}-ийн эрхийг «${roleLabel[body.role]}» болгох уу?`)) return;
     const res = await request(`user-${user.id}`, `/api/admin/users/${user.id}`, {
@@ -78,6 +88,7 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
         email: String(data.get("email") ?? "").trim(),
         role: data.get("role"),
         password: String(data.get("password") ?? ""),
+        organization_id: data.get("organization_id") ? Number(data.get("organization_id")) : null,
       }),
     });
     if (res) {
@@ -111,6 +122,19 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
               </option>
             ))}
           </select>
+          <select
+            value={org}
+            onChange={(e) => setOrg(e.target.value)}
+            aria-label="Байгууллага"
+            className="min-w-0 shrink rounded-xl border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-primary sm:max-w-[14rem]"
+          >
+            <option value="">Бүх байгууллага</option>
+            {organizations.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
           <button type="submit" className="rounded-xl border border-border px-4 py-2 text-sm hover:bg-surface-2">
             {busy === "search" ? <LoaderCircle className="h-4 w-4 animate-spin" /> : "Хайх"}
           </button>
@@ -135,6 +159,14 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
               </option>
             ))}
           </select>
+          <select name="organization_id" defaultValue="" className={inputClass} aria-label="Байгууллага">
+            <option value="">Байгууллагагүй</option>
+            {organizations.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.name}
+              </option>
+            ))}
+          </select>
           <input name="password" type="password" placeholder="Түр нууц үг (8+ тэмдэгт)" required minLength={8} maxLength={128} autoComplete="new-password" className={inputClass} />
           <button
             type="submit"
@@ -154,11 +186,12 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
       )}
 
       <div className="glass overflow-x-auto rounded-2xl">
-        <table className="w-full min-w-[40rem] text-sm">
+        <table className="w-full min-w-[48rem] text-sm">
           <thead className="text-left text-xs text-muted">
             <tr className="border-b border-border">
               <th className="px-4 py-3 font-medium">Хэрэглэгч</th>
               <th className="px-4 py-3 font-medium">Эрх</th>
+              <th className="px-4 py-3 font-medium">Байгууллага</th>
               <th className="px-4 py-3 font-medium">Бүртгүүлсэн</th>
               <th className="px-4 py-3 font-medium">Төлөв</th>
             </tr>
@@ -189,6 +222,22 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
                       ))}
                     </select>
                   </td>
+                  <td className="px-4 py-3">
+                    <select
+                      value={u.organization?.id ?? ""}
+                      disabled={busy !== null}
+                      onChange={(e) => update(u, { organization_id: e.target.value ? Number(e.target.value) : null })}
+                      aria-label={`${u.full_name}-ийн байгууллага`}
+                      className="max-w-[12rem] rounded-lg border border-border bg-surface px-2 py-1 text-xs outline-none focus:border-primary disabled:opacity-60"
+                    >
+                      <option value="">—</option>
+                      {organizations.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.name}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                   <td className="px-4 py-3 text-muted">{formatDate(u.created_at)}</td>
                   <td className="px-4 py-3">
                     <button
@@ -210,7 +259,7 @@ export default function UsersManager({ users, meId }: { users: AdminUser[]; meId
             })}
             {list.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-muted">
+                <td colSpan={5} className="px-4 py-6 text-center text-muted">
                   Олдсонгүй.
                 </td>
               </tr>

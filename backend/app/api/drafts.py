@@ -250,9 +250,9 @@ def update_quiz(
 
 @router.get("/study", response_model=StudyOut)
 def study(course_id: int, user: CurrentUser, db: DbSession) -> StudyOut:
-    """Approved summaries and glossary of the course's ready materials."""
+    """Approved summaries and glossary of the course's visible (published) materials."""
     course = get_visible_course(db, course_id, user)
-    visible = (Material.course_id == course.id, Material.status == MaterialStatus.ready)
+    visible = (Material.course_id == course.id, Material.visible())
     approved = ReviewStatus.approved
     summaries = db.execute(
         select(Summary, Material.filename, Material.topic_id)

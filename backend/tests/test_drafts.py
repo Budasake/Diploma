@@ -17,7 +17,8 @@ from app.ai.drafts import material_text, parse_drafts
 from app.ai.llm import LLMError, LLMResult
 from app.core.db import SessionLocal
 from app.ingest.parse import Page
-from app.models import GenerationJob, JobStatus, Material, MaterialStatus
+from app.models import GenerationJob, JobStatus, Material, MaterialStatus, Summary
+from tests.conftest import publish
 from tests.sample_files import make_pdf
 from tests.test_chat import ask
 
@@ -48,10 +49,12 @@ class FakeGenerate:
         self.calls = 0
         self.reply: dict | str | Exception = DRAFT_JSON
         self.last_prompt = ""
+        self.last_system = ""
 
     def __call__(self, system, prompt, schema=None, max_output_tokens=8192):
         self.calls += 1
         self.last_prompt = prompt
+        self.last_system = system
         if isinstance(self.reply, Exception):
             raise self.reply
         text = self.reply if isinstance(self.reply, str) else json.dumps(self.reply)
@@ -78,11 +81,13 @@ def chat_llm(monkeypatch):
     return calls
 
 
-def upload(client, course_id, name="lecture.pdf", content=LECTURE):
+def upload(client, course_id, name="lecture.pdf", content=LECTURE, published=True):
     response = client.post(
         f"/api/courses/{course_id}/materials", files={"file": (name, content, "application/pdf")}
     )
     assert response.status_code == 202, response.text
+    if published:
+        publish(client, course_id, response.json()["id"])
     return response.json()
 
 
@@ -242,20 +247,96 @@ def test_llm_failure_marks_the_job_failed(teacher, course, material, gemini):
     assert result["summaries"] == result["glossary"] == result["quiz"] == []
 
 
-def test_regenerating_replaces_drafts_but_keeps_approved_items(teacher, course, material, gemini):
+def job_stats(client, course_id):
+    return drafts(client, course_id)["jobs"][0]["stats"]
+
+
+def test_generating_again_adds_only_new_items_and_deletes_nothing(
+    teacher, course, material, gemini
+):
     cid = course["id"]
     generate(teacher, cid, material["id"])
     first = drafts(teacher, cid)
-    approve(teacher, cid, "glossary", first["glossary"][0]["id"])  # «Хувьсагч» approved
+    approve(teacher, cid, "glossary", first["glossary"][0]["id"])  # one approved, rest drafts
+
+    generate(teacher, cid, material["id"])  # Gemini returns the same items again
+
+    second = drafts(teacher, cid)
+    ids = lambda d: sorted(x["id"] for k in ("summaries", "glossary", "quiz") for x in d[k])  # noqa: E731
+    assert ids(second) == ids(first)  # nothing deleted, nothing doubled
+    assert job_stats(teacher, cid) == {
+        "summary": "kept",
+        "terms_added": 0,
+        "terms_skipped": 2,
+        "quiz_added": 0,
+        "quiz_skipped": 1,
+    }
+
+
+def test_new_terms_and_questions_are_added_but_look_alikes_are_skipped(
+    teacher, course, material, gemini
+):
+    cid = course["id"]
+    generate(teacher, cid, material["id"])
+    old_q = DRAFT_JSON["quiz"][0]
+    gemini.reply = {
+        "summary": "Өөр хураангуй",
+        "glossary": [
+            {"term": "variable", "definition": "Давхардсан (хаалтан доторх нэр).", "page": 1},
+            {"term": "Функц", "definition": "Дахин ашиглах кодын хэсэг.", "page": 2},
+        ],
+        "quiz": [
+            {**old_q, "question": "Давталт юу хийдэг вэ ?!"},  # same words, other punctuation
+            {**old_q, "question": "Хувьсагч юу хадгалдаг вэ?"},
+        ],
+    }
 
     generate(teacher, cid, material["id"])
 
-    second = drafts(teacher, cid)
-    terms = sorted((t["term"], t["review_status"]) for t in second["glossary"])
-    # The approved term stays and is not drafted again; the other draft is replaced.
-    assert terms == [("Давталт", "draft"), ("Хувьсагч (variable)", "approved")]
-    assert second["glossary"][0]["id"] == first["glossary"][0]["id"]
-    assert len(second["summaries"]) == 1 and len(second["quiz"]) == 1
+    result = drafts(teacher, cid)
+    assert len(result["summaries"]) == 1  # no second summary
+    assert sorted(t["term"] for t in result["glossary"]) == [
+        "Давталт",
+        "Функц",
+        "Хувьсагч (variable)",
+    ]
+    assert sorted(q["question"] for q in result["quiz"]) == [
+        "Давталт юу хийдэг вэ?",
+        "Хувьсагч юу хадгалдаг вэ?",
+    ]
+    assert job_stats(teacher, cid) == {
+        "summary": "kept",
+        "terms_added": 1,
+        "terms_skipped": 1,
+        "quiz_added": 1,
+        "quiz_skipped": 1,
+    }
+
+
+def test_gemini_is_told_what_already_exists(teacher, course, material, gemini):
+    cid = course["id"]
+    generate(teacher, cid, material["id"])
+    assert "АНХААР" not in gemini.last_prompt  # first run: nothing to avoid yet
+
+    generate(teacher, cid, material["id"])
+
+    assert "Байгаа нэр томьёо: Хувьсагч (variable), Давталт" in gemini.last_prompt
+    assert "- Давталт юу хийдэг вэ?" in gemini.last_prompt
+    assert "Хураангуй аль хэдийн байгаа" in gemini.last_prompt
+
+
+def test_rejected_summary_is_replaced_by_a_new_one(teacher, course, material, gemini):
+    cid = course["id"]
+    generate(teacher, cid, material["id"])
+    old = drafts(teacher, cid)["summaries"][0]
+    teacher.patch(f"/api/courses/{cid}/summaries/{old['id']}", json={"review_status": "rejected"})
+    gemini.reply = {**DRAFT_JSON, "summary": "Шинэ хураангуй"}
+
+    generate(teacher, cid, material["id"])
+
+    summaries = {s["content"]: s["review_status"] for s in drafts(teacher, cid)["summaries"]}
+    assert summaries == {old["content"]: "rejected", "Шинэ хураангуй": "draft"}
+    assert job_stats(teacher, cid)["summary"] == "added"
 
 
 def test_interrupted_jobs_are_marked_failed_on_startup(material):
@@ -314,8 +395,9 @@ def test_approving_a_new_summary_retires_the_old_one(teacher, course, material, 
     generate(teacher, cid, material["id"])
     old = drafts(teacher, cid)["summaries"][0]
     approve(teacher, cid, "summaries", old["id"])
-    gemini.reply = {**DRAFT_JSON, "summary": "Шинэ хураангуй"}
-    generate(teacher, cid, material["id"])
+    with SessionLocal() as db:  # e.g. made before «one summary per material» existed
+        db.add(Summary(material_id=material["id"], course_id=cid, content="Шинэ хураангуй"))
+        db.commit()
     new = next(s for s in drafts(teacher, cid)["summaries"] if s["review_status"] == "draft")
 
     approve(teacher, cid, "summaries", new["id"])
@@ -429,3 +511,10 @@ def test_summary_of_a_topic_goes_on_to_the_normal_steps(
     result = ask(enrolled_student, course["id"], "Монголын түүхийн хураангуй")
 
     assert result["route"] != "precomputed"
+
+
+def test_gemini_is_told_to_keep_term_names_untranslated(teacher, course, material, gemini):
+    generate(teacher, course["id"], material["id"])
+
+    assert "Нэр томьёо, гарчиг, нэрийг ОРЧУУЛАХГҮЙ" in gemini.last_system
+    assert "орчуулахгүй" in gemini.last_prompt

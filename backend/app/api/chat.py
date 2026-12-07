@@ -8,7 +8,9 @@ student sees the answer appear word by word instead of waiting for all of it:
     event: route   data: {"route": "llm"}                 ← which router step answers
     event: delta   data: {"text": "Хийсвэр машин нь "}    ← pieces of the answer
     event: delta   data: {"text": "…"}
-    event: done    data: {"message": {...}}               ← saved message + citations
+    event: done    data: {"message": {...}, "suggestions": [...], "practice": {...} | null}
+                   ← saved message + citations + follow-up questions + a «check yourself»
+                     question about the cited pages (all built in code, no LLM)
 
 Who can chat: enrolled students, and the course's teacher/admin (to try it out).
 Everyone only sees their own conversations.
@@ -28,10 +30,12 @@ from sqlalchemy import func, select
 from app.ai.llm import ChatTurn, LLMError, stream_chat
 from app.ai.prompt import extract_citations, says_not_found, strip_invalid_markers
 from app.ai.router import LLMPlan, RoutedAnswer, route_question
+from app.ai.suggestions import follow_ups
 from app.api.courses import get_visible_course
 from app.api.deps import CurrentUser, DbSession
 from app.core.db import SessionLocal
 from app.core.system_settings import llm_limit_reached
+from app.learning.quiz import practice_question
 from app.models import (
     CachedAnswer,
     Conversation,
@@ -42,6 +46,7 @@ from app.models import (
     User,
 )
 from app.schemas.chat import ChatRequest, ConversationDetail, ConversationOut, MessageOut
+from app.schemas.learning import PracticeQuestionOut
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +63,8 @@ LLM_LIMIT_REPLY = (
 )
 _HISTORY_MESSAGES = 4  # previous messages the LLM sees (2 questions + 2 answers)
 HEARTBEAT_SECONDS = 5.0
+# Answers from the materials get follow-up buttons; small talk / errors don't.
+_SUGGEST_AFTER = {Route.llm, Route.cache, Route.precomputed, Route.faq}
 
 
 def _sse(event: str, data: dict) -> str:
@@ -160,7 +167,37 @@ def _answer_stream(
                 conversation.updated_at = func.now()
             db.commit()
             db.refresh(message)
-        yield _sse("done", {"message": MessageOut.model_validate(message).model_dump(mode="json")})
+        suggestions, practice = [], None
+        if message.route in _SUGGEST_AFTER and message.citations:
+            suggestions = follow_ups(db, course_id, question, message.content, message.citations)
+            practice = _practice(db, course_id, message.citations)
+        yield _sse(
+            "done",
+            {
+                "message": MessageOut.model_validate(message).model_dump(mode="json"),
+                "suggestions": suggestions,
+                "practice": practice,
+            },
+        )
+
+
+def _practice(db, course_id: int, citations: list[dict]) -> dict | None:
+    """An approved quiz question about the cited pages, without its answer."""
+    try:
+        q = practice_question(db, course_id, citations)
+    except Exception:  # a missing card must never break the answer
+        log.exception("practice question failed")
+        return None
+    if q is None:
+        return None
+    return PracticeQuestionOut(
+        id=q.id,
+        question=q.question,
+        options=q.options,
+        material_id=q.material_id,
+        filename=q.material.filename,
+        page=q.page,
+    ).model_dump()
 
 
 def _with_heartbeat(pieces: Iterable[str]) -> Iterator[str | None]:

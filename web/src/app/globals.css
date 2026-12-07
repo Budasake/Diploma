@@ -102,6 +102,42 @@ body {
   color: var(--foreground);
 }
 
+/*
+ * Interaction basics for the whole site (ui-ux-pro-max checklist):
+ * - everything clickable shows the hand cursor (Tailwind 4 no longer does this for buttons);
+ * - keyboard users always see where they are (a clear blue focus ring, never removed);
+ * - colour changes on hover ease in over 150 ms instead of jumping.
+ * In the base layer, so a component's own Tailwind classes still win.
+ */
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled),
+  summary,
+  label:has(> input[type="checkbox"]),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  a,
+  button {
+    transition-property: color, background-color, border-color, box-shadow, opacity;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+}
+
 /* Headings use the display font (Manrope), body text Inter. */
 h1,
 h2,
@@ -119,5 +155,6 @@ h3 {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

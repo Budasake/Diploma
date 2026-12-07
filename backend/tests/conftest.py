@@ -9,6 +9,7 @@ import hashlib
 import os
 import shutil
 import tempfile
+from datetime import UTC, datetime, timedelta
 
 # Must be set before the app is imported (the app reads settings on import).
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://localhost:5432/diploma_test")
@@ -19,13 +20,13 @@ os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="diploma-test-uploads-")
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
 
 import app.models  # noqa: E402, F401  (registers tables)
 from app.core.db import Base, SessionLocal, engine  # noqa: E402
 from app.core.security import hash_password  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import User, UserRole  # noqa: E402
+from app.models import Organization, OrganizationKind, User, UserRole  # noqa: E402
 from app.models.material import EMBEDDING_DIM  # noqa: E402
 
 PASSWORD = "correct-horse-battery"
@@ -48,6 +49,28 @@ def _clean_tables():
     with engine.begin() as conn:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
+
+
+def make_organization(
+    name: str = "Тест Их Сургууль",
+    kind: OrganizationKind = OrganizationKind.university,
+    is_active: bool = True,
+) -> int:
+    """Create an organization in the database (or reuse one with that name); return its id."""
+    with SessionLocal() as db:
+        existing = db.scalar(select(Organization.id).where(Organization.name == name))
+        if existing is not None:
+            return existing
+        org = Organization(name=name, kind=kind, is_active=is_active)
+        db.add(org)
+        db.commit()
+        return org.id
+
+
+@pytest.fixture
+def organization() -> int:
+    """Id of an active organization that sign-up can use."""
+    return make_organization()
 
 
 @pytest.fixture
@@ -128,3 +151,13 @@ def student(make_user):
 def admin(make_user):
     make_user(email="admin@example.com", role=UserRole.admin)
     return login_as("admin@example.com")
+
+
+def publish(client: TestClient, course_id: int, material_id: int, when: datetime | None = None):
+    """Show a material to students (uploads start hidden). `when` in the future = schedule."""
+    when = when or datetime.now(UTC) - timedelta(seconds=5)
+    response = client.post(
+        f"/api/courses/{course_id}/materials/publish",
+        json={"material_ids": [material_id], "published_at": when.isoformat()},
+    )
+    assert response.status_code == 200, response.text

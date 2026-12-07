@@ -120,10 +120,10 @@ Each layer only calls the layer below it.
 <!-- file: 03-layered -->
 ```mermaid
 flowchart TB
-    L1["<b>API layer</b> — app/api/<br/>auth · courses · topics · materials · drafts · faq · search · chat<br/>learning (quiz · flashcards · progress) · analytics · admin · health<br/>(HTTP, permissions via deps.py, error codes)"]
+    L1["<b>API layer</b> — app/api/<br/>auth · courses · topics · materials · drafts · faq · search · chat<br/>learning (quiz · flashcards · progress) · calendar · analytics · admin · health<br/>(HTTP, permissions via deps.py, error codes)"]
     L2["<b>Schemas</b> — app/schemas/<br/>Pydantic: check input, shape output"]
     L3["<b>Domain / AI layer</b><br/>ai/router.py · retrieval.py · rules.py · prompt.py · llm.py · drafts.py<br/>ingest/parse.py · chunking.py · pipeline.py · faq.py<br/>learning/quiz.py · flashcards.py · analytics/stats.py"]
-    L4["<b>Data layer</b> — app/models/ + core/db.py<br/>SQLAlchemy models (18 tables), Alembic migrations"]
+    L4["<b>Data layer</b> — app/models/ + core/db.py<br/>SQLAlchemy models (20 tables), Alembic migrations"]
     L5["<b>Infrastructure</b><br/>PostgreSQL · disk files · embedding model · Gemini API"]
     L1 --> L2 --> L3 --> L4 --> L5
     C["<b>core/</b><br/>config.py · security.py"] -.-> L1
@@ -206,7 +206,7 @@ flowchart LR
     subgraph System["AI Learning Assistant"]
         direction TB
         subgraph SH["Everyone"]
-            UC1(["Register / log in"])
+            UC1(["Register (role + organization)<br/>/ log in"])
             UC3(["Ask question in chat"])
             UC4(["Open cited PDF page"])
         end
@@ -228,6 +228,7 @@ flowchart LR
         end
         subgraph AO["Admin"]
             UC11(["Manage users, roles"])
+            UC19(["Manage organizations<br/>(sign-up list)"])
             UC17(["AI usage (LLM calls, tokens)"])
             UC18(["System settings"])
         end
@@ -241,12 +242,12 @@ flowchart LR
     A --> AO
 ```
 
-Students register themselves; teacher accounts get their role from the admin (first admin: the `create_user`
-script).
+Students and teachers register themselves and pick their organization from the admin's list; admin accounts are
+made by an admin (first admin: the `create_user` script).
 
 ---
 
-## 6. ER diagram (database, 18 tables)
+## 6. ER diagram (database, 20 tables)
 
 <!-- file: 06-er-database -->
 ```mermaid
@@ -273,6 +274,8 @@ erDiagram
     courses ||--o{ conversations : "has"
     courses ||--o{ answer_cache : "has"
     quiz_attempts ||--o{ quiz_answers : "contains"
+    courses ||--o{ course_events : "calendar"
+    organizations |o--o{ users : "members"
 
     users {
         int id PK
@@ -281,6 +284,13 @@ erDiagram
         string password_hash "Argon2"
         enum role "student|teacher|admin"
         bool is_active
+        int organization_id FK "nullable"
+    }
+    organizations {
+        int id PK
+        string name UK
+        enum kind "university|school|company|other"
+        bool is_active "offered at sign-up"
     }
     courses {
         int id PK
@@ -308,6 +318,15 @@ erDiagram
         string content_hash "SHA-256"
         enum status "processing|ready|no_text|failed"
         int page_count
+        timestamp published_at "NULL = hidden, future = scheduled"
+    }
+    course_events {
+        int id PK
+        int course_id FK
+        string title
+        enum kind "lesson|lab|exam|deadline|other"
+        timestamp starts_at
+        timestamp ends_at
     }
     chunks {
         int id PK
@@ -413,8 +432,11 @@ erDiagram
     }
 ```
 
-The 18th table, `system_settings` (key → value, e.g. the daily LLM limit), has no links and is left out of the
-picture.
+The 20th table, `system_settings` (key → value, e.g. the daily LLM limit), has no links and is left out of the
+picture. `materials.published_at` decides what students and the AI may use: new uploads are hidden (NULL), the
+teacher publishes them now or schedules a later time, and only `ready` files with `published_at ≤ now` are searched.
+`organizations` is the admin's list of schools / universities / companies; every sign-up picks one (students and
+teachers sign up themselves, admins are created by an admin).
 
 **Design choices worth saying at the defense:**
 - `messages.route` + `latency_ms` + tokens, and the tokens in `generation_jobs` = the **measurement log** for the
@@ -570,8 +592,9 @@ sequenceDiagram
         C->>C: [n] → citations (file + page), drop invalid [n]
     end
     C->>D: save answer, route, latency, tokens (+ cache entry)
-    C-->>B: event: done (citations)
-    B->>S: answer with clickable citation chips
+    C->>D: follow-ups (approved terms / summary) + a practice quiz item of the cited pages
+    C-->>B: event: done (citations + follow-ups + practice, no correct answer)
+    B->>S: Markdown answer (lists, tables, code, diagram), citation chips, follow-up buttons, practice card
     Note over G,C: 429 / 503 / timeout → fallback gemini-3.5-flash-lite
 ```
 
@@ -607,9 +630,11 @@ flowchart TD
     Role -- teacher --> TDash["/teacher<br/>my courses, create course"]
     Role -- student --> SDash["/student<br/>my courses, join by code"]
     Role -- admin --> ADash["/admin<br/>overview"]
-    Register -- "new student" --> SDash
+    Register -- "student + organization" --> SDash
+    Register -- "teacher + organization" --> TDash
 
-    SDash --> SC["/student/courses/[id]<br/>topics, materials, FAQ"]
+    SDash --> SCal["/student/calendar<br/>events, material unlocks, card reviews"]
+    SDash --> SC["/student/courses/[id]<br/>published materials, FAQ"]
     SC --> STopic["…/study<br/>summaries + glossary"]
     SC --> SChat["…/chat"]
     SC --> SQuiz["…/quiz"]
@@ -618,7 +643,9 @@ flowchart TD
     SC --> SMat["…/materials/[mid]<br/>PDF viewer ?page=N"]
     SChat -- "citation click" --> SMat
 
-    TDash --> TC["/teacher/courses/[id]<br/>topics, materials, join code, students"]
+    TDash --> TCal["/teacher/calendar<br/>add classes, exams, deadlines"]
+    TDash --> TC["/teacher/courses/[id]<br/>overview"]
+    TC --> TMats["…/materials<br/>upload, publish, schedule, hide"]
     TC --> TDrafts["…/drafts<br/>review queue"]
     TC --> TFaq["…/faq"]
     TC --> TSearch["…/search (test search)"]
@@ -627,7 +654,8 @@ flowchart TD
     TC --> TAnal["…/analytics<br/>routes, gaps"]
     TC --> TMat["…/materials/[mid]<br/>PDF + extracted text"]
 
-    ADash --> AUsers["/admin/users"]
+    ADash --> AUsers["/admin/users<br/>role, organization, active"]
+    ADash --> AOrgs["/admin/organizations<br/>sign-up list"]
     ADash --> AUsage["/admin/usage<br/>LLM calls, tokens"]
     ADash --> ASet["/admin/settings"]
 ```
@@ -664,6 +692,12 @@ stateDiagram-v2
     no_text --> processing : reprocess
     ready --> processing : reprocess
     ready --> [*] : delete (file, chunks, drafts removed)
+    note right of ready
+        Separately, published_at decides who sees it:
+        hidden after upload, then published now
+        or scheduled. Students and the AI use only
+        ready files with published_at before now.
+    end note
 ```
 
 When a material is `ready`, the teacher can start its AI draft job (diagram 15).
@@ -680,7 +714,6 @@ stateDiagram-v2
     [*] --> draft : DraftGenerator saves it (Gemini, once per material)
     draft --> approved : teacher approves (may edit first)
     draft --> rejected : teacher rejects
-    rejected --> draft : teacher regenerates
     approved --> draft : teacher edits again
     approved --> [*] : material deleted
     rejected --> [*] : material deleted
@@ -688,5 +721,10 @@ stateDiagram-v2
         Only approved content is shown to students
         and used by the router (route = precomputed),
         quizzes and flashcards.
+    end note
+    note left of rejected
+        Generating again only adds new items:
+        no 2nd summary, duplicates skipped.
+        Rejected items stay so they are not proposed again.
     end note
 ```

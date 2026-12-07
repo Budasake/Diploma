@@ -2,7 +2,8 @@
 "Test search" for teachers: type a question and see what the system would find —
 the closest FAQ questions and the closest passages in the materials, with their
 similarity scores. This is exactly the data the answer router (M3) will use, so
-it also helps choose its thresholds.
+it also helps choose its thresholds. Unlike the chat, it also searches files that
+are not published yet, so the teacher can check them before students see them.
 """
 
 from typing import Annotated
@@ -48,6 +49,6 @@ def search_course(
                 similarity=h.similarity,
                 keyword_score=h.keyword_score,
             )
-            for h in search_hybrid(db, course.id, query, vector).hits
+            for h in search_hybrid(db, course.id, query, vector, include_hidden=True).hits
         ],
     )
