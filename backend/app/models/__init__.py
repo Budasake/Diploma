@@ -12,8 +12,9 @@ from app.models.draft import (
     Summary,
 )
 from app.models.faq import FaqItem
+from app.models.lab import LabAssignment, LabSubmission, SubmissionStatus, WorkKind
 from app.models.learning import FlashcardReview, QuizAnswer, QuizAttempt, Topic
-from app.models.material import Chunk, Material, MaterialStatus
+from app.models.material import SEMESTER_WEEKS, Chunk, Material, MaterialKind, MaterialStatus
 from app.models.organization import Organization, OrganizationKind
 from app.models.setting import SystemSetting
 from app.models.user import User, UserRole
@@ -40,7 +41,13 @@ __all__ = [
     "QuizQuestion",
     "ReviewStatus",
     "Summary",
+    "LabAssignment",
+    "WorkKind",
+    "LabSubmission",
+    "SubmissionStatus",
     "Material",
+    "MaterialKind",
+    "SEMESTER_WEEKS",
     "MaterialStatus",
     "Organization",
     "OrganizationKind",

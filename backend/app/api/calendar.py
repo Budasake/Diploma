@@ -5,6 +5,7 @@ Calendar: one view of everything dated in the user's courses.
   changes and deletes them; everyone in the course sees them.
 - Material unlocks: when a material becomes visible to students (its
   `published_at`). Teachers see every scheduled file; students only ready ones.
+- Lab deadlines (from Лаборатори): students see open labs, with "handed in" or not.
 - Flashcard reviews (students only): how many cards are due on each day.
 
 Nothing here calls the LLM.
@@ -22,7 +23,16 @@ from app.api.courses import can_manage, get_managed_course, my_courses_query
 from app.api.deps import CurrentUser, DbSession
 from app.core.system_settings import LOCAL_TZ
 from app.learning.flashcards import approved_terms_query
-from app.models import CourseEvent, FlashcardReview, GlossaryTerm, Material, MaterialStatus
+from app.models import (
+    CourseEvent,
+    FlashcardReview,
+    GlossaryTerm,
+    LabAssignment,
+    LabSubmission,
+    Material,
+    MaterialKind,
+    MaterialStatus,
+)
 from app.schemas.calendar import (
     CalendarCourse,
     CalendarItem,
@@ -139,12 +149,13 @@ def calendar(
             )
         )
 
-    # Material unlocks. Students only see ready files (a broken upload stays hidden).
+    # Material unlocks (lectures, labs). Students see only ready files.
     for m in db.scalars(
         select(Material).where(
             Material.course_id.in_(by_id),
             Material.published_at >= start,
             Material.published_at < end,
+            Material.kind != MaterialKind.book,  # books are always open — no unlock date
             or_(Material.course_id.in_(managed), Material.status == MaterialStatus.ready),
         )
     ):
@@ -158,6 +169,41 @@ def calendar(
                 course_title=by_id[m.course_id].title,
                 material_id=m.id,
                 unlocked=m.is_visible(now),
+            )
+        )
+
+    # Lab / assignment deadlines. Students only see work that is already open.
+    lab_query = (
+        select(LabAssignment)
+        .outerjoin(Material, LabAssignment.material_id == Material.id)
+        .where(
+            LabAssignment.course_id.in_(by_id),
+            LabAssignment.due_at >= start,  # work without a deadline is left out
+            LabAssignment.due_at < end,
+            or_(LabAssignment.course_id.in_(managed), LabAssignment.open_filter(now)),
+        )
+    )
+    labs = list(db.scalars(lab_query))
+    handed_in = set(
+        db.scalars(
+            select(LabSubmission.assignment_id).where(
+                LabSubmission.student_id == user.id,
+                LabSubmission.assignment_id.in_([lab.id for lab in labs]),
+            )
+        )
+    )
+    for lab in labs:
+        items.append(
+            CalendarItem(
+                type="lab",
+                key=f"lab-{lab.id}",
+                title=lab.title,
+                starts_at=lab.due_at,
+                course_id=lab.course_id,
+                course_title=by_id[lab.course_id].title,
+                lab_id=lab.id,
+                lab_kind=lab.kind.value,
+                submitted=None if lab.course_id in managed else lab.id in handed_in,
             )
         )
 

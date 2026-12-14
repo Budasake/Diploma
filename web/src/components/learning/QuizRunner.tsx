@@ -154,7 +154,7 @@ export default function QuizRunner({
     );
   }
 
-  // ---------- answering ----------
+
   if (quiz) {
     const q = quiz.questions[index];
     const last = index === quiz.questions.length - 1;

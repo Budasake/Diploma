@@ -1,6 +1,6 @@
 # UML diagrams for the thesis (chapters 2 and 3)
 
-*Updated 30 Nov 2026.* The diagrams show the **whole project concept (M0–M8)**, not only what is built so far.
+*Updated 11 Dec 2026.* The diagrams show the **whole project concept (M0–M8)**, not only what is built so far.
 Same diagram set and numbering style as the two example MUST theses (B210910871, B222270821):
 chapter 2 = **analysis** (шинжилгээ), chapter 3 = **design** (зохиомж). Labels are in Mongolian like theirs;
 class/method names stay in English, as they will be in the code.
@@ -43,7 +43,8 @@ adjust whichever differs. The planned designs below are a proposal — change th
 | 3.8 | Хариулт чиглүүлэгчийн үйл ажиллагааны диаграмм | `3.8-router-activity` |
 | 3.9 | Өгөгдлийн сангийн ерөнхий схем | `3.9-database-schema` |
 | 3.10 | Байршуулалтын диаграмм | `3.10-deployment` |
-| 3.11–3.22 | Интерфейсийн зургууд | `docs/diagrams/ui/*.png` (built pages; add M4–M6 pages after they exist) |
+| 3.11 | Лабораторийн ажил, бие даалт шалгах дарааллын диаграмм | `3.11-lab-review-sequence` |
+| 3.12–3.23 | Интерфейсийн зургууд | `docs/diagrams/ui/*.png` (built pages; add M4–M6 pages after they exist) |
 
 ---
 
@@ -426,8 +427,15 @@ classDiagram
     }
     class MaterialsManager {
         <<boundary>>
-        +uploadFile(file) void
+        +uploadFile(file, kind, week) void
+        +publishByWeek(ids) void
         +pollStatus() void
+    }
+    class LabPages {
+        <<boundary>>
+        +uploadTaskFile(file, kind, week) void
+        +submitWork(file, note) void
+        +gradeSubmission(score, feedback) void
     }
     class DraftReviewPage {
         <<boundary>>
@@ -475,6 +483,15 @@ classDiagram
         <<control>>
         +upload_material(file) MaterialOut
         +reprocess_material(id) MaterialOut
+        +publish_by_week(ids) MaterialOut[]
+    }
+    class LabController {
+        <<control>>
+        +sync_work(material) void
+        +update_lab(deadline, max_score) LabOut
+        +submit(lab_id, file) MySubmission
+        +list_submissions(lab_id) Roster
+        +grade(submission_id, score, feedback) TeacherSubmission
     }
     class DraftController {
         <<control>>
@@ -528,6 +545,11 @@ classDiagram
         +run_job(job_id) void
         +parse_json(text) Drafts
     }
+    class LabReviewer {
+        <<control>>
+        +review_submission(id) void
+        +parse_review(data, max_score) AiReview
+    }
     class LearningService {
         <<control>>
         +build_quiz(topic, n) QuizQuestion[]
@@ -550,6 +572,8 @@ classDiagram
     class FlashcardReview { <<entity>> }
     class Message { <<entity>> }
     class User { <<entity>> }
+    class LabAssignment { <<entity>> }
+    class LabSubmission { <<entity>> }
 
     AuthForms --> AuthController
     MaterialsManager --> MaterialController
@@ -560,12 +584,15 @@ classDiagram
     FlashcardsPage --> LearningController
     AnalyticsDashboard --> AnalyticsController
     AdminPages --> AdminController
+    LabPages --> LabController
 
     MaterialController --> IngestPipeline
     DraftController --> DraftGenerator
     ChatController --> AnswerRouter
     ChatController --> LLMClient
     DraftGenerator --> LLMClient
+    LabController --> LabReviewer
+    LabReviewer --> LLMClient
     AnswerRouter --> RetrievalService
     LearningController --> LearningService
 
@@ -579,6 +606,8 @@ classDiagram
     DraftGenerator --> QuizQuestion
     AnswerRouter --> GlossaryTerm
     RetrievalService --> Chunk
+    LabController --> LabAssignment
+    LabReviewer --> LabSubmission
     LearningService --> QuizAttempt
     LearningService --> FlashcardReview
     AnalyticsController --> Message
@@ -617,7 +646,7 @@ sequenceDiagram
             MC->>D: 1.7: Material хадгалах (status = processing)
             MC-->>UI: 1.8: 202 Accepted
             MC-)IP: 1.9: process_material() (background)
-            IP->>IP: 1.10: parse_file() → chunk_pages()
+            IP->>IP: 1.10: parse_file() (скан хуудсыг OCR-оор) → chunk_pages()
             IP->>EM: 1.11: embed_texts(хэсгүүд)
             EM-->>IP: 1.12: 384 хэмжээст векторууд
             IP->>D: 1.13: Chunk хадгалах, status = ready
@@ -883,6 +912,9 @@ erDiagram
     courses ||--o{ materials : "course_id"
     courses ||--o{ topics : "course_id"
     courses ||--o{ course_events : "course_id"
+    courses ||--o{ lab_assignments : "course_id"
+    lab_assignments ||--o{ lab_submissions : "assignment_id"
+    users ||--o{ lab_submissions : "student_id"
     courses ||--o{ answer_cache : "course_id"
     users ||--o{ enrollments : "student_id"
     quiz_attempts ||--o{ quiz_answers : "attempt_id"
@@ -922,6 +954,7 @@ erDiagram
         varchar code
         varchar join_code UK
         int teacher_id FK
+        date starts_on
     }
     enrollments {
         int id PK
@@ -943,6 +976,31 @@ erDiagram
         material_status status
         int page_count
         timestamptz published_at
+        material_kind kind
+        int week
+    }
+    lab_assignments {
+        int id PK
+        int course_id FK
+        int material_id FK
+        work_kind kind
+        varchar title
+        int week
+        int max_score
+        timestamptz opens_at
+        timestamptz due_at
+        bool allow_late
+    }
+    lab_submissions {
+        int id PK
+        int assignment_id FK
+        int student_id FK
+        varchar stored_name
+        bool is_late
+        submission_status status
+        jsonb ai_review
+        float score
+        text feedback
     }
     course_events {
         int id PK
@@ -1056,7 +1114,7 @@ erDiagram
     }
 ```
 
-> Өгөгдлийн сан 20 хүснэгтээс бүрдэнэ. Зураг дээр 19 хүснэгтийн гол багануудыг харуулав; бусадтай холбоогүй
+> Өгөгдлийн сан 22 хүснэгтээс бүрдэнэ. Зураг дээр 21 хүснэгтийн гол багануудыг харуулав; бусадтай холбоогүй
 > системийн тохиргооны `system_settings` хүснэгтийг орхисон. `chunks`, `faq_items`, `glossary_terms`, `answer_cache`
 > хүснэгтүүд 384 хэмжээст утгын векторыг pgvector өргөтгөлөөр хадгалж, HNSW индексээр хурдан хайна. AI-аар
 > үүсгэсэн агуулга `review_status` (draft / approved / rejected) төлөвтэй. `messages.route` болон
@@ -1064,6 +1122,11 @@ erDiagram
 > `materials.published_at` нь материал оюутанд хэзээ нээгдэхийг заана (NULL — нууц, ирээдүйн огноо — товлосон);
 > `course_events` хүснэгт хуанлийн хичээл, лаборатори, шалгалт, эцсийн хугацааг хадгална. `organizations` нь
 > админы удирддаг сургууль, их сургууль, компанийн жагсаалт бөгөөд хэрэглэгч бүртгүүлэхдээ нэгийг нь сонгоно.
+> `materials.kind` нь ном (үргэлж нээлттэй), лекц, лаборатори, бие даалтыг ялгана; лекц, лаборатори, бие даалт
+> 1–16 дугаар 7 хоногт (`week`) харьяалагдаж, `courses.starts_on`-оос тооцсон 7 хоногийн эхэнд нээгдэж болно.
+> Лаборатори эсвэл бие даалтын файл оруулахад `lab_assignments`-д мөр автоматаар үүснэ (`kind` = lab /
+> assignment, файлтайгаа хамт нээгдэнэ; эцсийн хугацаа, оноог багш хүсвэл дараа нь тавина). `lab_submissions` нь
+> оюутны илгээсэн ажил, AI-ийн дүгнэлт (`ai_review`, зөвхөн багшид харагдана), багшийн оноо, саналыг хадгална.
 
 ---
 
@@ -1117,7 +1180,46 @@ flowchart LR
 
 ---
 
-## Зураг 3.11–3.22: Интерфейсийн зургууд
+## Зураг 3.11: Лабораторийн ажил илгээж AI-аар шалгуулах дарааллын диаграмм
+
+<!-- file: 3.11-lab-review-sequence -->
+```mermaid
+sequenceDiagram
+    actor S as Оюутан
+    actor T as Багш
+    participant LC as LabController
+    participant ST as Storage
+    participant LR as LabReviewer
+    participant D as Database
+    participant G as Gemini API
+
+    T->>LC: 1: Лаборатори / бие даалтын файл оруулж нийтлэх
+    LC->>D: 1.1: LabAssignment автоматаар үүсгэх (хугацаа заавал биш)
+    S->>LC: 2: Ажлаа илгээх (PDF / DOCX, тайлбар)
+    LC->>LC: 2.1: Файлын хэмжээ, төрөл, хоцорсон эсэхийг шалгах
+    LC->>ST: 2.2: Файл хадгалах
+    LC->>D: 2.3: LabSubmission (status = submitted)
+    LC-->>S: 2.4: 202 «Илгээсэн, багш шалгаж байна»
+    LC-)LR: 2.5: review_submission() (background)
+    LR->>D: 2.6: Өдрийн LLM хязгаар шалгах
+    LR->>ST: 2.7: Ажил, даалгаврын файлын текст унших
+    LR->>G: 2.8: Даалгавар + оюутны ажил (өгөгдөл гэж) + JSON схем
+    G-->>LR: 2.9: Оноо, дүгнэлт, сайн тал, алдаа, зөвлөмж
+    LR->>D: 2.10: ai_review хадгалах (status = ai_reviewed)
+    T->>LC: 3: Илгээсэн ажлууд, AI дүгнэлт харах
+    LC-->>T: 3.1: Жагсаалт + AI дүгнэлт (зөвхөн багшид)
+    T->>LC: 4: Оноо, санал засаж «Оюутанд буцаах»
+    LC->>D: 4.1: score, feedback (status = returned)
+    S->>LC: 5: Лабораторийн хуудас нээх
+    LC-->>S: 5.1: Багшийн оноо, санал (AI дүгнэлтгүй)
+```
+
+> AI зөвхөн урьдчилсан дүгнэлт бэлддэг; оюутанд харагдах оноог үргэлж багш шийднэ. AI шалгалт амжилтгүй болбол
+> (хязгаар дууссан, скан файл, алдаа) багш гараар дүгнэнэ.
+
+---
+
+## Зураг 3.12–3.23: Интерфейсийн зургууд
 
 Screenshots of the running system (1440×900 window at 2× pixel density → 2880 px wide, sharp in print), taken
 with a temporary test course built from the real F.CSM101 files; the test accounts and course were deleted
@@ -1126,15 +1228,15 @@ flashcards, analytics, admin) when they exist.
 
 | Зураг | Файл | Тайлбар |
 |---|---|---|
-| 3.11: Системийн нүүр хуудас | `ui/01-home.png` | Нэвтрээгүй хэрэглэгчид системийн боломж, ажиллах зарчмыг танилцуулна. |
-| 3.12: Нэвтрэх хуудасны интерфейс | `ui/02-login.png` | Бүртгэлтэй хэрэглэгч и-мэйл, нууц үгээр нэвтэрнэ. |
-| 3.13: Бүртгүүлэх хуудасны интерфейс | `ui/03-register.png` | Оюутан эсвэл багш эрхээ, байгууллагаа сонгож, нэр, и-мэйл, нууц үгээ оруулж бүртгүүлнэ. |
-| 3.14: Оюутны хяналтын самбар | `ui/04-student-dashboard.png` | Оюутны элссэн хичээлүүд, кодоор шинэ хичээлд нэгдэх хэсэг. |
-| 3.15: Хичээлийн хуудас (оюутан) | `ui/05-student-course.png` | Хичээлийн FAQ (ангиллаар), материалууд болон AI туслах руу орох товч. |
-| 3.16: AI туслахын чат хуудас | `ui/06-student-chat.png` | Нэг ярианд 4 өөр алхам харагдана: шууд хариулт (rule), багшийн хариулт (faq), материалаас AI хариулт ишлэлтэй (llm), «Материалд олдсонгүй» (not_found). |
-| 3.17: Ишлэлийн хуудсыг нээсэн байдал | `ui/07-pdf-citation.png` | Ишлэл дээр дарахад PDF файл яг тухайн (3-р) хуудсан дээр нээгдэнэ. |
-| 3.18: Багшийн хяналтын самбар | `ui/08-teacher-dashboard.png` | Багшийн хичээлүүд, шинэ хичээл үүсгэх хэсэг. |
-| 3.19: Хичээл удирдах хуудас (багш) | `ui/09-teacher-course.png` | Материал чирж оруулах, боловсруулалтын төлөв («Бэлэн»), нэгдэх код, оюутнуудын жагсаалт. |
-| 3.20: FAQ удирдах хуудас | `ui/10-teacher-faq.png` | Word файлаас FAQ импортлох, гараар нэмэх, засах, устгах. |
-| 3.21: Туршилтын хайлтын хуудас | `ui/11-teacher-search.png` | Багш асуулт бичиж систем FAQ болон материалаас юу олохыг төстэй байдлын оноотой харна. |
-| 3.22: Материалын уншсан текст | `ui/12-teacher-material-text.png` | PDF-ийн хажууд AI-ийн уншсан текстийг хуудсаар харуулж, буруу уншсан эсэхийг шалгах боломж олгоно. |
+| 3.12: Системийн нүүр хуудас | `ui/01-home.png` | Нэвтрээгүй хэрэглэгчид системийн боломж, ажиллах зарчмыг танилцуулна. |
+| 3.13: Нэвтрэх хуудасны интерфейс | `ui/02-login.png` | Бүртгэлтэй хэрэглэгч и-мэйл, нууц үгээр нэвтэрнэ. |
+| 3.14: Бүртгүүлэх хуудасны интерфейс | `ui/03-register.png` | Оюутан эсвэл багш эрхээ, байгууллагаа сонгож, нэр, и-мэйл, нууц үгээ оруулж бүртгүүлнэ. |
+| 3.15: Оюутны хяналтын самбар | `ui/04-student-dashboard.png` | Оюутны элссэн хичээлүүд, кодоор шинэ хичээлд нэгдэх хэсэг. |
+| 3.16: Хичээлийн хуудас (оюутан) | `ui/05-student-course.png` | Хичээлийн FAQ (ангиллаар), материалууд болон AI туслах руу орох товч. |
+| 3.17: AI туслахын чат хуудас | `ui/06-student-chat.png` | Нэг ярианд 4 өөр алхам харагдана: шууд хариулт (rule), багшийн хариулт (faq), материалаас AI хариулт ишлэлтэй (llm), «Материалд олдсонгүй» (not_found). |
+| 3.18: Ишлэлийн хуудсыг нээсэн байдал | `ui/07-pdf-citation.png` | Ишлэл дээр дарахад PDF файл яг тухайн (3-р) хуудсан дээр нээгдэнэ. |
+| 3.19: Багшийн хяналтын самбар | `ui/08-teacher-dashboard.png` | Багшийн хичээлүүд, шинэ хичээл үүсгэх хэсэг. |
+| 3.20: Хичээл удирдах хуудас (багш) | `ui/09-teacher-course.png` | Материал чирж оруулах, боловсруулалтын төлөв («Бэлэн»), нэгдэх код, оюутнуудын жагсаалт. |
+| 3.21: FAQ удирдах хуудас | `ui/10-teacher-faq.png` | Word файлаас FAQ импортлох, гараар нэмэх, засах, устгах. |
+| 3.22: Туршилтын хайлтын хуудас | `ui/11-teacher-search.png` | Багш асуулт бичиж систем FAQ болон материалаас юу олохыг төстэй байдлын оноотой харна. |
+| 3.23: Материалын уншсан текст | `ui/12-teacher-material-text.png` | PDF-ийн хажууд AI-ийн уншсан текстийг хуудсаар харуулж, буруу уншсан эсэхийг шалгах боломж олгоно. |

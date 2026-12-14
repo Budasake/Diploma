@@ -4,6 +4,9 @@ Step 1 of ingestion: read the text out of a file.
 The result is a list of pages, because citations later say "lecture3.pdf, page 12".
 A DOCX file has no fixed pages (Word decides them when it draws the document),
 so it comes back as a single "page" with number None.
+
+A scanned PDF page is only a picture: pypdf finds no text on it. Such pages are read
+with OCR (Tesseract, `ocr.py`) when it is installed, and marked `ocr=True`.
 """
 
 import re
@@ -13,11 +16,14 @@ from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
 
+from app.ingest import ocr
+
 
 @dataclass
 class Page:
     number: int | None  # 1-based PDF page number; None for DOCX
     text: str
+    ocr: bool = False  # text was read from the page image (may contain OCR mistakes)
 
 
 # ---------- old Mongolian fonts ----------
@@ -79,10 +85,18 @@ def clean_text(text: str) -> str:
 
 def parse_pdf(path: Path) -> list[Page]:
     reader = PdfReader(path)
-    return [
+    pages = [
         Page(number=i, text=clean_text(page.extract_text() or ""))
         for i, page in enumerate(reader.pages, start=1)
     ]
+    empty = [p.number for p in pages if ocr.needs_ocr(p.text)]
+    if empty and ocr.available():
+        found = ocr.ocr_pdf_pages(path, empty)
+        for page in pages:
+            text = clean_text(found.get(page.number, ""))
+            if not ocr.needs_ocr(text):
+                page.text, page.ocr = text, True
+    return pages
 
 
 def parse_docx(path: Path) -> list[Page]:
@@ -107,5 +121,5 @@ def parse_file(path: Path, file_type: str) -> list[Page]:
 
     # Decide for the whole document, so even a short page (e.g. only a title) is fixed.
     if looks_like_legacy_mongolian(" ".join(p.text for p in pages)):
-        pages = [Page(p.number, decode_legacy_mongolian(p.text)) for p in pages]
+        pages = [p if p.ocr else Page(p.number, decode_legacy_mongolian(p.text)) for p in pages]
     return pages

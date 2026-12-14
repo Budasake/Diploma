@@ -34,3 +34,27 @@ export function toLocalInput(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/** First day of semester week `week` (course `starts_on` = "YYYY-MM-DD" is day 1 of week 1). */
+export function weekStartDate(startsOn: string, week: number): Date {
+  const [y, m, d] = startsOn.split("-").map(Number);
+  return new Date(y, m - 1, d + 7 * (week - 1));
+}
+
+/** "2-р сарын 1 – 2-р сарын 7" for a semester week. */
+export function formatWeekRange(startsOn: string, week: number): string {
+  const start = weekStartDate(startsOn, week);
+  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+  return `${formatDay(start)} – ${formatDay(end)}`;
+}
+
+/** "3 хоног 4 цаг үлдсэн" / "2 цаг хэтэрсэн" — time to a deadline. */
+export function formatTimeLeft(iso: string, now = Date.now()): string {
+  const ms = new Date(iso).getTime() - now;
+  const past = ms < 0;
+  const minutes = Math.floor(Math.abs(ms) / 60000);
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const text = days > 0 ? `${days} хоног ${hours} цаг` : hours > 0 ? `${hours} цаг` : `${minutes % 60} минут`;
+  return past ? `${text} хэтэрсэн` : `${text} үлдсэн`;
+}

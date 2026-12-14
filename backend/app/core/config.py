@@ -52,6 +52,14 @@ class Settings(BaseSettings):
     upload_dir: Path = _BACKEND_DIR / "data" / "uploads"
     model_cache_dir: Path = _BACKEND_DIR / "data" / "models"
     max_upload_mb: int = 50
+
+    # OCR for scanned PDF pages (Tesseract). Needs the `tesseract` program + "mon" language data;
+    # without it, image-only pages simply stay empty (material status no_text).
+    ocr_enabled: bool = True
+    ocr_languages: str = "mon+eng"
+    ocr_dpi: int = 300
+    ocr_max_pages: int = 300  # per file — a 300-page scan already takes several minutes
+    tesseract_cmd: str | None = None  # full path when `tesseract` is not on PATH
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
     # LLM (answer router step 5). The provider is pluggable so it can be

@@ -9,7 +9,7 @@ genuinely new questions, then caches the answer. Citations are built in code fro
 The old Telegram bot prototype (`AI_Must`, separate repo, outside this folder) is the "before" baseline for evaluation.
 
 Roadmap and progress: **`docs/PLAN.md`** (keep it updated when a milestone finishes).
-Design: **`docs/architecture.md`** (15 technical diagrams) and **`docs/uml.md`** (thesis UML figures, Mongolian captions)
+Design: **`docs/architecture.md`** (16 technical diagrams) and **`docs/uml.md`** (thesis UML figures, Mongolian captions)
 describe the **whole planned system M0–M8** — follow them when building M4–M8 (table names, routes, endpoints).
 
 ## Working rules
@@ -66,6 +66,8 @@ backend/app/
                         learning.py (Topic, QuizAttempt, QuizAnswer, FlashcardReview); Material.topic_id,
                         setting.py (SystemSetting key → JSON value), calendar.py (CourseEvent, EventKind),
                         organization.py (Organization, OrganizationKind; User.organization_id)
+                        lab.py (LabAssignment with kind WorkKind lab|assignment, open_at()/is_open()/open_filter(), LabSubmission,
+                        SubmissionStatus); MaterialKind (book|lecture|lab|assignment) + Material.week, Course.starts_on
                         — import new models in models/__init__.py
   schemas/              Pydantic request/response models (auth.py, course.py, material.py, faq.py incl. search, chat.py)
   api/deps.py           DbSession, CurrentUser, require_role(...)
@@ -87,12 +89,21 @@ backend/app/
                         POST quiz (start), POST quiz/{id}/submit, GET quiz/attempts, GET flashcards,
                         POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
   learning/             quiz.py (build_quiz, grade — server-side, practice_question for chat), flashcards.py (Leitner boxes, due_cards → also per-box counts)
-  api/calendar.py       /courses/{id}/events CRUD (teacher), GET /calendar?start&end&course_id (events + unlocks + reviews)
+  api/calendar.py       /courses/{id}/events CRUD (teacher), GET /calendar?start&end&course_id (events + unlocks + lab deadlines + reviews)
+  api/labs.py           M6g: /courses/{id}/labs?kind=lab|assignment (Лаборатори + Бие даалт), PATCH (deadline, points), POST /{lab}/submission (student hand-in, replaces until graded),
+                        GET /{lab}/submissions (teacher roster), …/{sid}/file, POST …/{sid}/review (re-run AI),
+                        PATCH …/{sid} (grade, return_to_student), POST …/{sid}/reopen
+  ai/lab_review.py      background Gemini review of a hand-in (JSON schema, parse_review clamps score) — teacher-only
+  core/work.py          sync_work(material) / release_work(material): a lab / assignment file becomes graded work
+                        (opens with the file, opens_at NULL; due_at NULL = no deadline) — call on upload, kind/week change, delete
+  core/semester.py      week_start(starts_on, week) (Ulaanbaatar midnight), current_week(); SEMESTER_WEEKS = 16
+  core/uploads.py       stage_upload(): stream + size/magic checks to <name>.part (materials and lab hand-ins)
   api/analytics.py      M6: GET /courses/{id}/analytics?days=&students_only= (teacher)
   api/admin.py          M6: /admin/users (list ?organization_id, create, patch role/active/organization), /admin/organizations CRUD, /admin/usage, /admin/settings (admin only)
   analytics/stats.py    load_pairs (question ↔ answer), summarize, per_day, top_questions, not_found_questions, faq_hits
   ingest/               faq.py (Асуулт/Хариулт DOCX → FaqEntry list); parse.py (pypdf/python-docx → pages,
-                        legacy Mongolian font fix) → chunking.py (~600 chars, 100 overlap, per page)
+                        legacy Mongolian font fix; empty PDF pages → ocr.py: pypdfium2 300 dpi → Tesseract mon+eng,
+                        Page.ocr, Material.ocr_pages; off when Tesseract is missing → no_text + error ocr_unavailable) → chunking.py (~600 chars, 100 overlap, per page)
                         → pipeline.py process_material() (embed + store, sets status); files in backend/data/uploads
   ai/embeddings.py      embed_texts() — local fastembed multilingual MiniLM (384-dim), model cached in backend/data/models.
                         Call it as `embeddings.embed_texts(...)` (module attribute) so tests can replace it.
@@ -117,10 +128,13 @@ backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 00
                             + `precomputed` route value, 009 topics + quizzes + flashcards,
                             010 system_settings, 011 (880f40a9d998) materials.published_at + course_events,
                             012 (4b8fe7e91091) organizations + users.organization_id (seeds ШУТИС),
-                            013 (99f98535d8bd) generation_jobs.stats
+                            013 (99f98535d8bd) generation_jobs.stats,
+                            014 (df32a9e5c8b2) materials.kind/week, courses.starts_on, lab_assignments + lab_submissions,
+                            015 (cdff6c518f16) materials.ocr_pages,
+                            016 (b8873799ea4e) material_kind 'assignment', lab_assignments.kind, opens_at / due_at nullable
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
-                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin/publishing/calendar.py
+                            test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin/publishing/calendar/labs/material_weeks/ocr/work_from_files.py
                             (FakeLLM, fake Gemini client); `publish(client, course_id, material_id)`,
                             `make_organization()` / `organization` fixture in conftest
 web/src/
@@ -128,11 +142,13 @@ web/src/
   app/(auth)/login|register login/register pages (components/auth/*)
   app/student|teacher|admin dashboards; student|teacher/courses/[id] course pages;
                             teacher/courses/[id]/drafts (review), …/progress (students); student/courses/[id]/study,
-                            …/quiz, …/flashcards, …/progress; teacher/courses/[id]/analytics; student|teacher/calendar; admin, admin/users|usage|settings|organizations
+                            …/quiz, …/flashcards, …/progress; student|teacher/courses/[id]/labs and …/assignments (+ teacher …/[labId]);
+                            teacher/courses/[id]/analytics; student|teacher/calendar; admin, admin/users|usage|settings|organizations
   components/dashboard/     DashboardShell (top bar + logout)
   components/courses/       CourseCard, CreateCourseForm, JoinCodeCard, JoinCourseForm, StudentsTable, DeleteCourseButton
   components/materials/     MaterialsManager (teacher: drag-drop, XHR upload progress, polls while processing),
-                            StudentMaterialList, MaterialStatusBadge, MaterialViewer (PDF at ?page=N + teacher text panel)
+                            (book / week 1–16 groups, type + week per file, «7 хоногоор товлох»),
+                            StudentMaterialList (Ном / weeks / Бусад), MaterialStatusBadge, MaterialViewer (PDF at ?page=N + teacher text panel)
   components/faq/           FaqManager (teacher: import/add/edit/delete), FaqList (student, grouped + filter)
   components/search/        SearchTester (teacher test search)
   components/chat/          Chat (SSE reader, conversation list, follow-up buttons), MessageBubble (route badge, citation chips),
@@ -140,9 +156,11 @@ web/src/
                             PracticeCard («Өөрийгөө шалгах», opens from a button under the newest answer)
   components/drafts/        DraftReview (teacher: generate, poll while running, approve / edit / reject, approve all)
   components/study/         StudyView (student: approved summaries + glossary with filter)
-  components/learning/      TopicsManager (teacher), QuizRunner, FlashcardDeck, ProgressView (student),
+  components/learning/      QuizRunner, FlashcardDeck, ProgressView (student),
                             StudentsProgressTable (teacher)
   components/analytics/     charts.tsx (ROUTE_STYLE colours, Stat, RouteBreakdown, DayBars — plain CSS bars), AnalyticsView
+  components/labs/          WorkPages (page bodies shared by labs + assignments), TeacherLabList (upload task file → work, publish,
+                            optional settings via LabForm), LabReview (roster + AI review + grade; polls while AI runs), StudentLabs
   components/calendar/     CalendarView (month grid, agenda, legend, ?month=&course=), EventForm
   components/dashboard/NavLinks.tsx  top-bar «Хичээлүүд / Хуанли»; components/materials/VisibilityBadge.tsx
   components/admin/OrganizationsManager.tsx  admin organization list (add, rename, hide, delete if empty)
@@ -159,10 +177,12 @@ web/src/
 ## Docs & diagrams
 ```
 docs/PLAN.md            milestones, what was built + measurements per milestone, design decisions for M4–M8
-docs/architecture.md    15 Mermaid technical diagrams (English); each block has <!-- file: NN-name --> = image name
+docs/architecture.md    16 Mermaid technical diagrams (English); each block has <!-- file: NN-name --> = image name
 docs/uml.md             thesis figures 2.1–2.7, 3.1–3.22 (Mermaid + hand-drawn); <!-- file: X.Y-name --> markers
 docs/diagrams/          NN-name.png|svg (technical), uml/ (thesis figures + src/usecase.py, src/architecture.py), ui/ (screenshots)
 docs/file-reading.md, languages.md, m2-summary.md   explanations for the thesis/defense
+docs/presentation-plan.md   defense talk plan on the teacher's 19-slide template (why → results → what was built)
+docs/defense-guide.md   Mongolian defense guide: every big concept explained simply, real counts (82 API, 22 tables…)
 ```
 Mermaid gotchas: a label starting with "1. " becomes a markdown list (use "Step 1 ·" / "Алхам 1:"); a `;` ends a
 sequence-diagram message; avoid emoji (break text width in PNG export). Export: render with mermaid@11.4.1 in a
@@ -191,11 +211,23 @@ browser → SVG → canvas at 3× → PNG — scripts in `docs/diagrams/tools/` 
 - **Chat answers are Markdown** (rendered by `components/chat/Markdown.tsx`, raw HTML off, mermaid lazy-loaded). Plain
   FAQ / summary text still works (single newlines kept by remark-breaks). Follow-ups must stay LLM-free (checked by step 1b);
   the practice question never carries `correct_index` before the student chooses.
+- **OCR (scanned PDFs):** needs the `tesseract` program + `mon` data (`brew install tesseract tesseract-lang` /
+  `apt install tesseract-ocr tesseract-ocr-mon`); settings `OCR_ENABLED`, `OCR_LANGUAGES` (mon+eng), `OCR_DPI`,
+  `OCR_MAX_PAGES`, `TESSERACT_CMD`. Tests set `OCR_ENABLED=false` and fake `ocr.available` / `ocr.ocr_image`;
+  `ocr.available()` is cached — call `cache_clear()` after changing settings. Old no_text files: press reprocess.
+- **Material types:** `book` is always visible (published_at = upload time; publish / hide skip it); `lecture` / `lab` /
+  `assignment` start hidden and carry a `week` (1–16). Week dates come from `courses.starts_on` via `core/semester.py`.
+  Materials pages show each week as two columns «Лекц | Лаборатори»; assignments (бие даалт) are their own group.
+- **Graded work comes from files:** uploading a `lab` / `assignment` material creates its `LabAssignment` (no extra form);
+  it opens with the file (`opens_at` NULL); the upload form may send `due_at` (else NULL — never late, not on the calendar).
+  Anything that changes a material's kind / week or deletes it must call `sync_work` / `release_work`.
+- **Lab reviews:** the AI review (`ai_*` fields) is for the teacher only — never put it in `MySubmission`; students see
+  score / feedback only after `status = returned`. Lab reviews count toward the daily LLM limit.
 - **Material visibility:** new uploads are hidden (`published_at` NULL). Anything students or the AI read must filter
   with `Material.visible()` (ready AND published_at <= now); only the teacher's test search uses `include_hidden=True`.
 - **Quizzes:** never send `correct_index` to a student before submit; grade in `learning/quiz.py`. Quiz questions and
   flashcards come only from approved M4 items of `ready` materials (`approved_questions_query`, `approved_terms_query`).
-- **LLM cost guard:** every new Gemini call path must check `llm_limit_reached(db)` first (chat and drafts do).
+- **LLM cost guard:** every new Gemini call path must check `llm_limit_reached(db)` first (chat, drafts and lab reviews do).
   Analytics count only students' questions by default; admin usage counts everyone.
 - **Trigram index needs fresh statistics:** after loading lots of chunks run `ANALYZE chunks;` or PostgreSQL may
   scan instead of using the index (~700 ms instead of ~15 ms).

@@ -56,9 +56,11 @@ class CalendarItem(BaseModel):
     - event:  something the teacher added (class, lab, exam, deadline)
     - unlock: a material becomes visible to students at `starts_at`
     - review: a student's flashcards due that day (`count` cards)
+    - lab:    a lab / assignment deadline (`lab_id`, `lab_kind`; `submitted` = this
+              student handed in)
     """
 
-    type: Literal["event", "unlock", "review"]
+    type: Literal["event", "unlock", "review", "lab"]
     key: str  # unique on the page, e.g. "event-3"
     title: str
     starts_at: datetime
@@ -71,6 +73,9 @@ class CalendarItem(BaseModel):
     material_id: int | None = None
     unlocked: bool | None = None  # unlocks: already visible to students
     count: int | None = None
+    lab_id: int | None = None
+    lab_kind: Literal["lab", "assignment"] | None = None
+    submitted: bool | None = None  # labs, students only
 
 
 class CalendarCourse(BaseModel):

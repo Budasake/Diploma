@@ -56,12 +56,12 @@ async function StudentCourse({ params }: { params: Promise<{ id: string }> }) {
         <ChevronRight className="h-5 w-5 shrink-0 text-muted" />
       </Link>
 
-      <div className="grid gap-8 lg:grid-cols-[24rem_1fr]">
+      <div className="space-y-10">
         <section className="min-w-0">
           <h2 className="mb-3 text-lg font-bold">
             Материал <span className="font-normal text-muted">({materials.length})</span>
           </h2>
-          <StudentMaterialList materials={materials} />
+          <StudentMaterialList materials={materials} currentWeek={course.current_week} />
         </section>
         <section className="min-w-0">
           <h2 className="mb-3 text-lg font-bold">

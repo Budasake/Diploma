@@ -17,6 +17,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-long-enough-1234567
 # Uploaded files go to a throw-away folder, not backend/data/uploads.
 os.environ["UPLOAD_DIR"] = tempfile.mkdtemp(prefix="diploma-test-uploads-")
 os.environ["STORAGE_BACKEND"] = "local"  # never the real bucket in tests
+os.environ["OCR_ENABLED"] = "false"  # OCR tests switch it on themselves (test_ocr.py)
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402

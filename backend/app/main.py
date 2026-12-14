@@ -25,6 +25,7 @@ from app.api import (
     drafts,
     faq,
     health,
+    labs,
     learning,
     materials,
     organizations,
@@ -72,4 +73,5 @@ app.include_router(learning.router, prefix="/api")
 app.include_router(analytics.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(calendar.router, prefix="/api")
+app.include_router(labs.router, prefix="/api")
 app.include_router(organizations.router, prefix="/api")

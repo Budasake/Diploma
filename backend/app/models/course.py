@@ -1,8 +1,8 @@
 """Courses (created by teachers) and enrollments (which students are in which course)."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -19,6 +19,9 @@ class Course(Base):
     description: Mapped[str | None] = mapped_column(Text)
     # Short code students type to join, e.g. "K7P2QX".
     join_code: Mapped[str] = mapped_column(String(12), unique=True, index=True)
+    # Monday of semester week 1. Week N starts 7·(N−1) days later; used to schedule
+    # lectures and labs "at the start of their week" (None = not set yet).
+    starts_on: Mapped[date | None] = mapped_column(Date)
     teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

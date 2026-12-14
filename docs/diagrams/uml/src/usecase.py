@@ -41,7 +41,11 @@ def draw(filename, title, actor_name, items, side):
     for key, _, base, _ in side:
         group = [k for k, _, b, _ in side if b == base]
         bx, by = pos[base]
-        pos[key] = (bx + 280, by + (group.index(key) - (len(group) - 1) / 2) * 74)
+        x, y = bx + 280, by + (group.index(key) - (len(group) - 1) / 2) * 74
+        # move right until it no longer sits on another ellipse
+        while any(abs(x - px) < 2 * RX + 12 and abs(y - py) < 2 * RY + 8 for px, py in pos.values()):
+            x += 40
+        pos[key] = (x, y)
 
     xs = [p[0] for p in pos.values()]
     ys = [p[1] for p in pos.values()]
@@ -116,11 +120,13 @@ draw("2.1-usecase-student.svg", TITLE, "Оюутан", [
     ("quiz", "Сорил өгөх"),                             # * M5
     ("flash", "Флэшкарт давтах"),                       # * M5
     ("prog", "Ахицаа харах"),                           # * M5
+    ("lab", "Лаборатори,\nбие даалт илгээх"),               # M6g
     ("hist", "Ярианы түүх харах"),
 ], [
     ("route", "Хариултыг\nчиглүүлэх", "ask", "include"),
     ("cite", "Ишлэлийн PDF\nхуудас нээх", "ask", "extend"),
     ("grade", "Хариуг шалгаж\nоноо авах", "quiz", "include"),
+    ("labgrade", "Багшийн оноо,\nсанал харах", "lab", "extend"),
 ])
 
 draw("2.2-usecase-teacher.svg", TITLE, "Багш", [
@@ -128,7 +134,7 @@ draw("2.2-usecase-teacher.svg", TITLE, "Багш", [
     ("login", "Нэвтрэх"),
     ("course", "Хичээл үүсгэх,\nзасах"),
     ("topic", "Сэдэв зохион\nбайгуулах"),               # * M5
-    ("upload", "Материал\nоруулах"),
+    ("upload", "Ном, лекц, лаб\nоруулах (7 хоногоор)"),
     ("review", "Ноорог хянаж\nбатлах"),                 # * M4
     ("faq", "FAQ импортлох,\nзасах"),
     ("try", "AI туслахыг\nтурших"),
@@ -136,10 +142,13 @@ draw("2.2-usecase-teacher.svg", TITLE, "Багш", [
     ("stud", "Оюутан удирдах"),
     ("anal", "Асуултын анализ\nхарах"),                 # * M6
     ("sprog", "Оюутны ахиц\nхарах"),                    # * M5/M6
+    ("lab", "Лаборатори, бие даалт\nхүлээн авах, дүгнэх"),  # M6g
 ], [
     ("gen", "AI ноорог үүсгэх\n(хураангуй, сорил)", "upload", "extend"),   # * M4
     ("edit", "Ноорог засах", "review", "extend"),                          # * M4
     ("code", "Нэгдэх код\nшинэчлэх", "stud", "extend"),
+    ("deadline", "Эцсийн хугацаа\nтавих", "lab", "extend"),
+    ("aicheck", "AI дүгнэлт\nхарах", "lab", "include"),
 ])
 
 draw("2.3-usecase-admin.svg", TITLE, "Админ", [

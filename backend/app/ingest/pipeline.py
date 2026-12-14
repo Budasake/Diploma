@@ -15,9 +15,10 @@ from sqlalchemy import delete, update
 from app.ai import embeddings
 from app.core.db import SessionLocal
 from app.core.storage import get_storage
+from app.ingest import ocr
 from app.ingest.chunking import chunk_pages
 from app.ingest.parse import Page, parse_file
-from app.models import Chunk, Material, MaterialStatus
+from app.models import Chunk, LabSubmission, Material, MaterialStatus, SubmissionStatus
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +55,10 @@ def process_material(material_id: int) -> None:
             material.page_count = len(pages) if material.file_type == "pdf" else None
             material.chunk_count = len(pieces)
             material.status = MaterialStatus.ready if pieces else MaterialStatus.no_text
-            material.error = None
+            material.ocr_pages = [p.number for p in pages if p.ocr] or None
+            # No text and no OCR on this server: tell the teacher why (install Tesseract).
+            no_ocr = not pieces and material.file_type == "pdf" and not ocr.available()
+            material.error = "ocr_unavailable" if no_ocr else None
             material.processed_at = datetime.now(UTC)
             db.commit()
             log.info("material %s: %s chunks", material.id, len(pieces))
@@ -82,5 +86,11 @@ def fail_interrupted_jobs() -> None:
             update(Material)
             .where(Material.status == MaterialStatus.processing)
             .values(status=MaterialStatus.failed, error="interrupted")
+        )
+        # Lab hand-ins whose AI review was running: the teacher can press "check again".
+        db.execute(
+            update(LabSubmission)
+            .where(LabSubmission.status == SubmissionStatus.submitted)
+            .values(status=SubmissionStatus.ai_failed, ai_error="interrupted")
         )
         db.commit()

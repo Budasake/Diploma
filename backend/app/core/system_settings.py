@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import GenerationJob, Message, Route, SystemSetting
+from app.models import GenerationJob, LabSubmission, Message, Route, SystemSetting
 
 LOCAL_TZ = ZoneInfo("Asia/Ulaanbaatar")
 
@@ -68,7 +68,7 @@ def start_of_today() -> datetime:
 
 
 def llm_calls_today(db: Session) -> int:
-    """LLM answers in the chat + draft jobs started since midnight (the cost we limit)."""
+    """LLM answers in the chat + draft jobs + AI lab reviews since midnight (the cost we limit)."""
     since = start_of_today()
     chat = db.scalar(
         select(func.count(Message.id)).where(
@@ -78,7 +78,12 @@ def llm_calls_today(db: Session) -> int:
     drafts = db.scalar(
         select(func.count(GenerationJob.id)).where(GenerationJob.created_at >= since)
     )
-    return (chat or 0) + (drafts or 0)
+    labs = db.scalar(
+        select(func.count(LabSubmission.id)).where(
+            LabSubmission.ai_model.is_not(None), LabSubmission.ai_reviewed_at >= since
+        )
+    )
+    return (chat or 0) + (drafts or 0) + (labs or 0)
 
 
 def llm_limit_reached(db: Session) -> bool:

@@ -4,14 +4,14 @@ searchable chunks in the background (see app/ingest/pipeline.py).
 
 Who can do what:
 - Teacher of the course (or admin): upload, list all, open, delete, reprocess,
-  publish / schedule / hide. New uploads are hidden until the teacher publishes them.
+  publish / schedule / hide, set kind (book / lecture / lab / assignment) and semester week.
+  New lectures and labs are hidden until the teacher publishes them (now, at a time,
+  or at the start of their week); books are open to students at once.
 - Enrolled student: open materials that are ready and published; the list also shows
   scheduled ones (locked, with their unlock time) but their files stay closed.
 - Anyone else: 404, as with courses.
 """
 
-import hashlib
-import secrets
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -19,6 +19,7 @@ from fastapi import (
     APIRouter,
     BackgroundTasks,
     File,
+    Form,
     HTTPException,
     Query,
     Response,
@@ -29,24 +30,21 @@ from sqlalchemy import select
 
 from app.api.courses import can_manage, get_managed_course, get_visible_course
 from app.api.deps import CurrentUser, DbSession
-from app.core.config import get_settings
+from app.core.semester import week_start
 from app.core.storage import get_storage
+from app.core.uploads import FILE_TYPES, stage_upload
+from app.core.work import release_work, sync_work
 from app.ingest.pipeline import process_material
-from app.models import Chunk, Course, Material, MaterialStatus, User
-from app.schemas.material import ChunkOut, MaterialOut, PublishRequest
+from app.models import SEMESTER_WEEKS, Chunk, Course, Material, MaterialKind, MaterialStatus, User
+from app.schemas.material import (
+    ChunkOut,
+    MaterialOut,
+    MaterialUpdate,
+    PublishByWeekRequest,
+    PublishRequest,
+)
 
 router = APIRouter(prefix="/courses/{course_id}/materials", tags=["materials"])
-
-# Extension → (first bytes every such file starts with, content type for downloads).
-# Checking the first bytes stops e.g. a renamed .exe from being accepted as a PDF.
-_FILE_TYPES = {
-    "pdf": (b"%PDF-", "application/pdf"),
-    "docx": (
-        b"PK\x03\x04",  # DOCX is a ZIP archive
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    ),
-}
-_READ_BLOCK = 1024 * 1024  # copy uploads 1 MB at a time
 
 
 def _get_material(db: DbSession, course: Course, material_id: int, user: User) -> Material:
@@ -88,7 +86,36 @@ def publish_materials(
     if len(materials) != len(set(data.material_ids)):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
     for material in materials:
+        if material.kind == MaterialKind.book:
+            continue  # books are always open to students
         material.published_at = data.published_at
+    db.commit()
+    return sorted(materials, key=lambda m: (m.created_at, m.id))
+
+
+@router.post("/publish-by-week", response_model=list[MaterialOut])
+def publish_by_week(
+    course_id: int, data: PublishByWeekRequest, user: CurrentUser, db: DbSession
+) -> list[Material]:
+    """Each lecture / lab opens by itself at the start of its semester week
+    (week 1 = the course's `starts_on`). Books are left as they are (always open)."""
+    course = get_managed_course(db, course_id, user)
+    if course.starts_on is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="semester_start_missing")
+    materials = list(
+        db.scalars(
+            select(Material).where(
+                Material.course_id == course.id, Material.id.in_(data.material_ids)
+            )
+        )
+    )
+    if len(materials) != len(set(data.material_ids)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="material_not_found")
+    todo = [m for m in materials if m.kind != MaterialKind.book]
+    if any(m.week is None for m in todo):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="week_missing")
+    for material in todo:
+        material.published_at = week_start(course.starts_on, material.week)
     db.commit()
     return sorted(materials, key=lambda m: (m.created_at, m.id))
 
@@ -100,65 +127,48 @@ def upload_material(
     background: BackgroundTasks,
     user: CurrentUser,
     db: DbSession,
+    kind: Annotated[MaterialKind, Form()] = MaterialKind.lecture,
+    week: Annotated[int | None, Form(ge=1, le=SEMESTER_WEEKS)] = None,
+    due_at: Annotated[datetime | None, Form()] = None,
 ) -> Material:
-    """Save the file, answer right away (202 = accepted), and process it in the background."""
+    """Save the file, answer right away (202 = accepted), and process it in the background.
+    A book is open to students as soon as it is processed; a lecture, lab or assignment
+    stays hidden. A lab / assignment file also becomes graded work (see core/work.py);
+    `due_at` (optional) is that work's deadline."""
     course = get_managed_course(db, course_id, user)
-    settings = get_settings()
-
-    filename = (file.filename or "file").replace("\\", "/").split("/")[-1][:255]
-    file_type = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-    if file_type not in _FILE_TYPES:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="unsupported_file_type")
-    magic, _ = _FILE_TYPES[file_type]
-
-    # Copy to a staging file block by block (never the whole file in memory), hashing
-    # and counting as we go, and give up as soon as it is too big. Only a checked file
-    # goes to storage (disk or bucket).
-    settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    stored_name = f"{secrets.token_hex(16)}.{file_type}"
-    path = settings.upload_dir / f"{stored_name}.part"
-    max_bytes = settings.max_upload_mb * 1024 * 1024
-    sha, size, first = hashlib.sha256(), 0, b""
+    if due_at is not None and due_at.tzinfo is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="due_needs_timezone")
+    staged = stage_upload(file)
     try:
-        with path.open("wb") as out:
-            while block := file.file.read(_READ_BLOCK):
-                if not first:
-                    first = block[: len(magic)]
-                size += len(block)
-                if size > max_bytes:
-                    raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, detail="file_too_large")
-                sha.update(block)
-                out.write(block)
-        if size == 0:
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="empty_file")
-        if first != magic:
-            raise HTTPException(
-                status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="unsupported_file_type"
-            )
-        content_hash = sha.hexdigest()
         duplicate = db.scalar(
             select(Material.id).where(
-                Material.course_id == course.id, Material.content_hash == content_hash
+                Material.course_id == course.id, Material.content_hash == staged.sha256
             )
         )
         if duplicate is not None:
             raise HTTPException(status.HTTP_409_CONFLICT, detail="duplicate_material")
-        get_storage().put(stored_name, path, _FILE_TYPES[file_type][1])
+        # Only a checked file goes to storage (disk or bucket).
+        get_storage().put(staged.stored_name, staged.path, staged.content_type)
     except BaseException:
-        path.unlink(missing_ok=True)  # don't leave half-saved or rejected files behind
+        staged.discard()
         raise
 
     material = Material(
         course_id=course.id,
         uploaded_by_id=user.id,
-        filename=filename,
-        stored_name=stored_name,
-        file_type=file_type,
-        size_bytes=size,
-        content_hash=content_hash,
+        filename=staged.filename,
+        kind=kind,
+        week=None if kind == MaterialKind.book else week,
+        published_at=datetime.now(UTC) if kind == MaterialKind.book else None,
+        stored_name=staged.stored_name,
+        file_type=staged.file_type,
+        size_bytes=staged.size,
+        content_hash=staged.sha256,
         status=MaterialStatus.processing,
     )
     db.add(material)
+    # a lab / assignment file becomes graded work at once
+    sync_work(db, material, user.id, due_at=due_at)
     db.commit()
     db.refresh(material)
     background.add_task(process_material, material.id)
@@ -169,6 +179,29 @@ def upload_material(
 def get_material(course_id: int, material_id: int, user: CurrentUser, db: DbSession) -> Material:
     course = get_visible_course(db, course_id, user)
     return _get_material(db, course, material_id, user)
+
+
+@router.patch("/{material_id}", response_model=MaterialOut)
+def update_material(
+    course_id: int, material_id: int, data: MaterialUpdate, user: CurrentUser, db: DbSession
+) -> Material:
+    """Change the kind and / or semester week. Turning a file into a book opens it."""
+    course = get_managed_course(db, course_id, user)
+    material = _get_material(db, course, material_id, user)
+    changes = data.model_dump(exclude_unset=True)
+    if changes.get("kind") is not None:
+        material.kind = changes["kind"]
+    if "week" in changes:
+        material.week = changes["week"]
+    if material.kind == MaterialKind.book:
+        material.week = None
+        now = datetime.now(UTC)
+        if material.published_at is None or material.published_at > now:
+            material.published_at = now
+    sync_work(db, material, user.id)
+    db.commit()
+    db.refresh(material)
+    return material
 
 
 @router.get("/{material_id}/chunks", response_model=list[ChunkOut])
@@ -198,7 +231,7 @@ def open_material_file(
     try:
         return get_storage().response(
             material.stored_name,
-            media_type=_FILE_TYPES[material.file_type][1],
+            media_type=FILE_TYPES[material.file_type][1],
             filename=material.filename,
             inline=material.file_type == "pdf",
         )
@@ -211,6 +244,7 @@ def delete_material(course_id: int, material_id: int, user: CurrentUser, db: DbS
     course = get_managed_course(db, course_id, user)
     material = _get_material(db, course, material_id, user)
     key = material.stored_name
+    release_work(db, material)
     db.delete(material)  # its chunks are deleted too (ON DELETE CASCADE)
     db.commit()
     get_storage().delete(key)

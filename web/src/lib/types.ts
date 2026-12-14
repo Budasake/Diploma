@@ -37,6 +37,8 @@ export type Course = {
   student_count: number;
   created_at: string;
   join_code: string | null;
+  starts_on: string | null; // "YYYY-MM-DD", first day of semester week 1
+  current_week: number | null; // 1–16 while the semester runs
 };
 
 export type Student = {
@@ -48,17 +50,33 @@ export type Student = {
 
 export type MaterialStatus = "processing" | "ready" | "no_text" | "failed";
 
+/** Book = open to students at once; lecture / lab = the teacher opens them (by week). */
+export type MaterialKind = "book" | "lecture" | "lab" | "assignment";
+
+export const SEMESTER_WEEKS = 16;
+
+export const KIND_LABEL: Record<MaterialKind, string> = {
+  book: "Ном",
+  lecture: "Лекц",
+  lab: "Лаборатори",
+  assignment: "Бие даалт",
+};
+
 /** Matches the backend's MaterialOut schema. */
 export type Material = {
   id: number;
   course_id: number;
   topic_id: number | null;
+  kind: MaterialKind;
+  week: number | null; // semester week 1–16 (null for books / not placed)
   filename: string;
   file_type: "pdf" | "docx";
   size_bytes: number;
   status: MaterialStatus;
   error: string | null;
   page_count: number | null;
+  /** PDF pages whose text was read from the image (OCR) — may contain mistakes. */
+  ocr_pages?: number[] | null;
   chunk_count: number;
   created_at: string;
   processed_at: string | null;
@@ -87,7 +105,7 @@ export const eventKindLabel: Record<EventKind, string> = {
 };
 
 export type CalendarItem = {
-  type: "event" | "unlock" | "review";
+  type: "event" | "unlock" | "review" | "lab";
   key: string;
   title: string;
   starts_at: string;
@@ -100,6 +118,9 @@ export type CalendarItem = {
   material_id: number | null;
   unlocked: boolean | null;
   count: number | null;
+  lab_id?: number | null;
+  lab_kind?: WorkKind | null;
+  submitted?: boolean | null; // labs, students: handed in
 };
 
 export type CalendarCourse = { id: number; title: string; can_manage: boolean };
@@ -400,3 +421,104 @@ export const roleLabel: Record<Role, string> = {
   teacher: "Багш",
   admin: "Админ",
 };
+
+// ---------- lab work (Лаборатори) ----------
+
+export type SubmissionCounts = {
+  students: number;
+  submitted: number;
+  late: number;
+  ai_reviewed: number;
+  returned: number;
+};
+
+/** A student's own hand-in. Grade only after the teacher returns it; never the AI review. */
+export type MySubmission = {
+  id: number;
+  filename: string;
+  file_type: "pdf" | "docx";
+  size_bytes: number;
+  note: string | null;
+  submitted_at: string;
+  is_late: boolean;
+  attempt: number;
+  status: "submitted" | "returned";
+  score: number | null;
+  feedback: string | null;
+  returned_at: string | null;
+};
+
+/** Graded work: lab work or an assignment (бие даалт). Made from the uploaded task file. */
+export type WorkKind = "lab" | "assignment";
+
+export const WORK = {
+  lab: { label: "Лаборатори", one: "Лабораторийн ажил", path: "labs" },
+  assignment: { label: "Бие даалт", one: "Бие даалт", path: "assignments" },
+} as const;
+
+export type Lab = {
+  id: number;
+  course_id: number;
+  kind: WorkKind;
+  title: string;
+  instructions: string | null;
+  material_id: number | null;
+  material_filename: string | null;
+  week: number | null;
+  max_score: number;
+  opens_at: string | null; // null = its file is not published yet
+  opens_with_file: boolean;
+  due_at: string | null; // null = no deadline
+  allow_late: boolean;
+  is_open: boolean;
+  is_past_due: boolean;
+  created_at: string;
+  counts: SubmissionCounts | null; // teacher
+  my_submission: MySubmission | null; // student
+};
+
+export type AiReview = {
+  score: number;
+  summary: string;
+  meets_requirements: boolean;
+  strengths: string[];
+  issues: string[];
+  suggestions: string[];
+};
+
+export type SubmissionStatus = "submitted" | "ai_reviewed" | "ai_failed" | "returned";
+
+export type TeacherSubmission = {
+  id: number;
+  student_id: number;
+  student_name: string;
+  student_email: string;
+  filename: string;
+  file_type: "pdf" | "docx";
+  size_bytes: number;
+  note: string | null;
+  submitted_at: string;
+  is_late: boolean;
+  attempt: number;
+  status: SubmissionStatus;
+  ai_review: AiReview | null;
+  ai_error: string | null;
+  ai_model: string | null;
+  ai_reviewed_at: string | null;
+  score: number | null;
+  feedback: string | null;
+  returned_at: string | null;
+};
+
+export type RosterRow = {
+  student_id: number;
+  student_name: string;
+  student_email: string;
+  submission: TeacherSubmission | null;
+};
+
+export type LabSubmissions = { lab: Lab; rows: RosterRow[] };
+
+export function submissionFileUrl(courseId: number, labId: number, submissionId: number): string {
+  return `/api/courses/${courseId}/labs/${labId}/submissions/${submissionId}/file`;
+}

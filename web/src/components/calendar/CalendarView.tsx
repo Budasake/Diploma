@@ -24,17 +24,32 @@ import FormAlert from "@/components/auth/FormAlert";
 import EventForm, { type EventDraft } from "@/components/calendar/EventForm";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
 import { formatDay, formatTime } from "@/lib/format";
-import { eventKindLabel, type CalendarData, type CalendarItem, type EventKind } from "@/lib/types";
+import {
+  eventKindLabel,
+  type CalendarData,
+  type CalendarItem,
+  type EventKind,
+} from "@/lib/types";
 
 const WEEKDAYS = ["Да", "Мя", "Лх", "Пү", "Ба", "Бя", "Ня"];
-const WEEKDAY_NAMES = ["Даваа", "Мягмар", "Лхагва", "Пүрэв", "Баасан", "Бямба", "Ням"];
+const WEEKDAY_NAMES = [
+  "Даваа",
+  "Мягмар",
+  "Лхагва",
+  "Пүрэв",
+  "Баасан",
+  "Бямба",
+  "Ням",
+];
 
 // ---------- dates (all in the browser's time zone) ----------
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayKey = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const monthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const addDays = (d: Date, n: number) =>
+  new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const weekdayIndex = (d: Date) => (d.getDay() + 6) % 7; // Monday = 0
 
 function firstOfMonth(month: string): Date {
@@ -53,6 +68,14 @@ function gridDays(first: Date): Date[] {
 type Look = { icon: LucideIcon; label: string; chip: string; dot: string };
 
 function lookOf(item: Pick<CalendarItem, "type" | "kind" | "unlocked">): Look {
+  if (item.type === "lab") {
+    return {
+      icon: FlaskConical,
+      label: "Лаборатори, бие даалтын хугацаа",
+      chip: "bg-orange-50 text-orange-900 border-orange-200",
+      dot: "bg-orange-500",
+    };
+  }
   if (item.type === "unlock") {
     return {
       icon: item.unlocked ? LockOpen : Lock,
@@ -110,7 +133,11 @@ const LEGEND: { key: string; look: Look }[] = [
   { key: "deadline", look: EVENT_LOOKS.deadline },
   { key: "lesson", look: EVENT_LOOKS.lesson },
   { key: "lab", look: EVENT_LOOKS.lab },
-  { key: "unlock", look: lookOf({ type: "unlock", kind: null, unlocked: false }) },
+  { key: "lab-due", look: lookOf({ type: "lab", kind: null, unlocked: null }) },
+  {
+    key: "unlock",
+    look: lookOf({ type: "unlock", kind: null, unlocked: false }),
+  },
 ];
 
 function chipTitle(item: CalendarItem): string {
@@ -161,7 +188,9 @@ export default function CalendarView({
     if (courseId !== null) params.set("course_id", String(courseId));
     (async () => {
       try {
-        const res = await fetch(`/api/calendar?${params}`, { cache: "no-store" });
+        const res = await fetch(`/api/calendar?${params}`, {
+          cache: "no-store",
+        });
         if (cancelled) return;
         if (res.ok) {
           setData((await res.json()) as CalendarData);
@@ -192,7 +221,9 @@ export default function CalendarView({
   }
 
   function goMonth(delta: number) {
-    const next = monthKey(new Date(first.getFullYear(), first.getMonth() + delta, 1));
+    const next = monthKey(
+      new Date(first.getFullYear(), first.getMonth() + delta, 1),
+    );
     setLoading(true);
     setMonth(next);
     setSelected(next === monthKey(today) ? dayKey(today) : `${next}-01`);
@@ -226,9 +257,17 @@ export default function CalendarView({
   const selectedDate = new Date(`${selected}T00:00:00`);
   const selectedItems = byDay.get(selected) ?? [];
   // Coming up: from today on, not already shown for the selected day.
-  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const todayStart = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
   const upcoming = (data?.items ?? [])
-    .filter((i) => new Date(i.starts_at) >= todayStart && dayKey(new Date(i.starts_at)) !== selected)
+    .filter(
+      (i) =>
+        new Date(i.starts_at) >= todayStart &&
+        dayKey(new Date(i.starts_at)) !== selected,
+    )
     .slice(0, 5);
 
   function openNew(date: string) {
@@ -258,11 +297,19 @@ export default function CalendarView({
   }
 
   async function remove(item: CalendarItem) {
-    if (!confirm(`«${item.title}» үйл явдлыг устгах уу? Буцааж сэргээх боломжгүй.`)) return;
+    if (
+      !confirm(
+        `«${item.title}» үйл явдлыг устгах уу? Буцааж сэргээх боломжгүй.`,
+      )
+    )
+      return;
     setBusyEvent(item.event_id);
     setError(null);
     try {
-      const res = await fetch(`/api/courses/${item.course_id}/events/${item.event_id}`, { method: "DELETE" });
+      const res = await fetch(
+        `/api/courses/${item.course_id}/events/${item.event_id}`,
+        { method: "DELETE" },
+      );
       if (!res.ok) setError(await errorMessageFrom(res));
       reload();
     } catch {
@@ -275,6 +322,12 @@ export default function CalendarView({
   function itemLink(item: CalendarItem): string | null {
     const base = `/${role}/courses/${item.course_id}`;
     if (item.type === "review") return `${base}/flashcards`;
+    if (item.type === "lab") {
+      const path = item.lab_kind === "assignment" ? "assignments" : "labs";
+      return role === "teacher"
+        ? `${base}/${path}/${item.lab_id}`
+        : `${base}/${path}`;
+    }
     if (item.type === "unlock") {
       if (role === "teacher") return `${base}/materials`;
       return item.unlocked ? `${base}/materials/${item.material_id}` : null;
@@ -314,7 +367,12 @@ export default function CalendarView({
             Өнөөдөр
           </button>
         </div>
-        {loading && <LoaderCircle className="h-5 w-5 animate-spin text-muted" aria-label="Ачаалж байна" />}
+        {loading && (
+          <LoaderCircle
+            className="h-5 w-5 animate-spin text-muted"
+            aria-label="Ачаалж байна"
+          />
+        )}
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {(data?.courses.length ?? 0) > 1 && (
@@ -352,15 +410,26 @@ export default function CalendarView({
       </div>
 
       {/* Legend: icon + colour, so colour is never the only signal */}
-      <ul className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted" aria-label="Тэмдэглэгээ">
+      <ul
+        className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted"
+        aria-label="Тэмдэглэгээ"
+      >
         {[
           ...LEGEND,
           ...(role === "student"
-            ? [{ key: "review", look: lookOf({ type: "review", kind: null, unlocked: null }) }]
+            ? [
+                {
+                  key: "review",
+                  look: lookOf({ type: "review", kind: null, unlocked: null }),
+                },
+              ]
             : []),
         ].map(({ key, look: { icon: Icon, label, dot } }) => (
           <li key={key} className="inline-flex items-center gap-1.5">
-            <span className={`h-2.5 w-2.5 rounded-full ${dot}`} aria-hidden="true" />
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${dot}`}
+              aria-hidden="true"
+            />
             <Icon className="h-3.5 w-3.5" aria-hidden="true" />
             {label}
           </li>
@@ -383,7 +452,10 @@ export default function CalendarView({
 
       {data && data.courses.length === 0 ? (
         <div className="glass rounded-2xl p-10 text-center">
-          <CalendarDays className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
+          <CalendarDays
+            className="mx-auto h-10 w-10 text-primary"
+            aria-hidden="true"
+          />
           <p className="mt-3 font-semibold">Хичээл алга</p>
           <p className="mt-1 text-sm text-muted">
             {role === "teacher"
@@ -394,10 +466,16 @@ export default function CalendarView({
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_20rem]">
           {/* Month grid */}
-          <section aria-label="Сарын хуанли" className="glass min-w-0 overflow-hidden rounded-2xl">
+          <section
+            aria-label="Сарын хуанли"
+            className="glass min-w-0 overflow-hidden rounded-2xl"
+          >
             <div className="grid grid-cols-7 border-b border-border bg-surface-2/50 text-center text-xs font-semibold text-muted">
               {WEEKDAYS.map((w, i) => (
-                <div key={w} className={`py-2 ${i >= 5 ? "text-slate-500" : ""}`}>
+                <div
+                  key={w}
+                  className={`py-2 ${i >= 5 ? "text-slate-500" : ""}`}
+                >
                   <abbr title={WEEKDAY_NAMES[i]} className="no-underline">
                     {w}
                   </abbr>
@@ -428,16 +506,26 @@ export default function CalendarView({
                   >
                     <span
                       className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${
-                        isToday ? "bg-primary font-bold text-white" : inMonth ? "font-semibold" : "text-muted"
+                        isToday
+                          ? "bg-primary font-bold text-white"
+                          : inMonth
+                            ? "font-semibold"
+                            : "text-muted"
                       }`}
                     >
                       {d.getDate()}
                     </span>
                     {/* Phones: coloured dots. Larger screens: chips with titles. */}
                     {items.length > 0 && (
-                      <span className="flex flex-wrap gap-1 sm:hidden" aria-hidden="true">
+                      <span
+                        className="flex flex-wrap gap-1 sm:hidden"
+                        aria-hidden="true"
+                      >
                         {items.slice(0, 4).map((it) => (
-                          <span key={it.key} className={`h-1.5 w-1.5 rounded-full ${lookOf(it).dot}`} />
+                          <span
+                            key={it.key}
+                            className={`h-1.5 w-1.5 rounded-full ${lookOf(it).dot}`}
+                          />
                         ))}
                       </span>
                     )}
@@ -450,13 +538,18 @@ export default function CalendarView({
                             key={it.key}
                             className={`flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] leading-tight font-medium ${look.chip}`}
                           >
-                            <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <Icon
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
                             <span className="truncate">{chipTitle(it)}</span>
                           </span>
                         );
                       })}
                       {items.length > 3 && (
-                        <span className="px-1 text-[11px] font-semibold text-muted">+{items.length - 3} бусад</span>
+                        <span className="px-1 text-[11px] font-semibold text-muted">
+                          +{items.length - 3} бусад
+                        </span>
                       )}
                     </span>
                   </button>
@@ -467,13 +560,18 @@ export default function CalendarView({
 
           {/* Selected day + coming up */}
           <aside className="space-y-5">
-            <section aria-labelledby="day-title" className="glass rounded-2xl p-5">
+            <section
+              aria-labelledby="day-title"
+              className="glass rounded-2xl p-5"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 id="day-title" className="text-lg font-extrabold">
                     {formatDay(selectedDate)}
                   </h2>
-                  <p className="text-sm text-muted">{WEEKDAY_NAMES[weekdayIndex(selectedDate)]}</p>
+                  <p className="text-sm text-muted">
+                    {WEEKDAY_NAMES[weekdayIndex(selectedDate)]}
+                  </p>
                 </div>
                 {canAdd && (
                   <button
@@ -487,7 +585,9 @@ export default function CalendarView({
                 )}
               </div>
               {selectedItems.length === 0 ? (
-                <p className="mt-4 text-sm text-muted">Энэ өдөр төлөвлөсөн зүйл алга.</p>
+                <p className="mt-4 text-sm text-muted">
+                  Энэ өдөр төлөвлөсөн зүйл алга.
+                </p>
               ) : (
                 <ul className="mt-4 space-y-3">
                   {selectedItems.map((item) => (
@@ -496,7 +596,10 @@ export default function CalendarView({
                       item={item}
                       href={itemLink(item)}
                       showCourse={(data?.courses.length ?? 0) > 1}
-                      canEdit={item.type === "event" && managed.some((c) => c.id === item.course_id)}
+                      canEdit={
+                        item.type === "event" &&
+                        managed.some((c) => c.id === item.course_id)
+                      }
                       busy={busyEvent === item.event_id}
                       onEdit={() => openEdit(item)}
                       onDelete={() => remove(item)}
@@ -507,7 +610,10 @@ export default function CalendarView({
             </section>
 
             {upcoming.length > 0 && (
-              <section aria-labelledby="soon-title" className="glass rounded-2xl p-5">
+              <section
+                aria-labelledby="soon-title"
+                className="glass rounded-2xl p-5"
+              >
                 <h2 id="soon-title" className="text-lg font-extrabold">
                   Удахгүй
                 </h2>
@@ -529,10 +635,13 @@ export default function CalendarView({
                             <Icon className="h-4 w-4" aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">{chipTitle(item)}</span>
+                            <span className="block truncate text-sm font-semibold">
+                              {chipTitle(item)}
+                            </span>
                             <span className="block text-xs text-muted">
                               {formatDay(start)}
-                              {item.type !== "review" && `, ${formatTime(start)}`}
+                              {item.type !== "review" &&
+                                `, ${formatTime(start)}`}
                             </span>
                           </span>
                         </button>
@@ -576,7 +685,9 @@ function ItemRow({
         : "Энэ өдөр давтах ээлж нь болно"
       : item.type === "unlock"
         ? `${formatTime(start)}-д ${item.unlocked ? "нээгдсэн" : "нээгдэнэ"}`
-        : `${formatTime(start)}${item.ends_at ? `–${formatTime(item.ends_at)}` : ""} · ${look.label}`;
+        : item.type === "lab"
+          ? `${formatTime(start)} хүртэл илгээнэ${item.submitted === true ? " · илгээсэн" : item.submitted === false ? " · илгээгээгүй" : ""}`
+          : `${formatTime(start)}${item.ends_at ? `–${formatTime(item.ends_at)}` : ""} · ${look.label}`;
   const title = item.type === "unlock" ? `«${item.title}»` : chipTitle(item);
 
   return (
@@ -585,15 +696,24 @@ function ItemRow({
         <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           {href ? (
-            <Link href={href} className="block font-semibold break-words underline-offset-2 hover:underline">
+            <Link
+              href={href}
+              className="block font-semibold break-words underline-offset-2 hover:underline"
+            >
               {title}
             </Link>
           ) : (
             <p className="font-semibold break-words">{title}</p>
           )}
           <p className="text-xs opacity-90">{when}</p>
-          {showCourse && <p className="text-xs opacity-90">{item.course_title}</p>}
-          {item.description && <p className="mt-1.5 text-sm break-words whitespace-pre-line">{item.description}</p>}
+          {showCourse && (
+            <p className="text-xs opacity-90">{item.course_title}</p>
+          )}
+          {item.description && (
+            <p className="mt-1.5 text-sm break-words whitespace-pre-line">
+              {item.description}
+            </p>
+          )}
         </div>
         {canEdit && (
           <div className="-mt-1 -mr-1 flex shrink-0">

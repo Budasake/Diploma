@@ -3,7 +3,11 @@ import { formatDateTime } from "@/lib/format";
 import { visibilityOf, type Material } from "@/lib/types";
 
 /** Whether students can see a file: hidden, scheduled (with its unlock time) or visible. */
-export default function VisibilityBadge({ material }: { material: Pick<Material, "published_at" | "visible_now"> }) {
+export default function VisibilityBadge({
+  material,
+}: {
+  material: Pick<Material, "published_at" | "visible_now">;
+}) {
   const visibility = visibilityOf(material);
   if (visibility === "hidden") {
     return (

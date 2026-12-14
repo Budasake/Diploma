@@ -1,8 +1,8 @@
 # System architecture — all diagrams (whole project concept)
 
-*Updated 30 Nov 2026. For the thesis "System design" chapter and the defense.*
+*Updated 11 Dec 2026. For the thesis "System design" chapter and the defense.*
 
-These 15 technical diagrams show the **whole planned system (M0–M8)**: what is built (auth, courses, materials,
+These 16 technical diagrams show the **whole planned system (M0–M8)**: what is built (auth, courses, materials,
 FAQ, answer router, chat, hybrid search) and what comes next (AI drafts + teacher review, topics, quizzes,
 flashcards, progress, analytics, admin, cloud deployment). The thesis-style UML figures (Mongolian captions) are in
 `docs/uml.md`; these technical diagrams use the same design. Parts not built yet are a **proposed design** — when a
@@ -29,6 +29,7 @@ After changing a diagram here, export it again (or paste the code into https://m
 | 13 | Security layers | How is data protected? | Security |
 | 14 | Material status states | What states can a file be in? | RAG — indexing |
 | 15 | Draft review states | What states can AI-generated content be in? | Teacher review |
+| 16 | Lab review sequence | How is lab work handed in, checked by AI and graded? | Lab work |
 
 ---
 
@@ -218,10 +219,12 @@ flowchart LR
             UC12(["Take a quiz"])
             UC13(["Review flashcards"])
             UC14(["See my progress"])
+            UC20(["Hand in lab work / assignment,<br/>see grade + feedback"])
         end
         subgraph TO["Teacher"]
             UC6(["Create / edit course, topics"])
-            UC7(["Upload materials"])
+            UC7(["Upload book / lecture / lab /<br/>assignment, open by week"])
+            UC21(["Optional deadline, check<br/>AI-reviewed work, grade"])
             UC15(["Review / edit / approve<br/>AI drafts"])
             UC8(["Import / edit FAQ"])
             UC9(["Test search"])
@@ -249,7 +252,7 @@ made by an admin (first admin: the `create_user` script).
 
 ---
 
-## 6. ER diagram (database, 20 tables)
+## 6. ER diagram (database, 22 tables)
 
 <!-- file: 06-er-database -->
 ```mermaid
@@ -277,6 +280,10 @@ erDiagram
     courses ||--o{ answer_cache : "has"
     quiz_attempts ||--o{ quiz_answers : "contains"
     courses ||--o{ course_events : "calendar"
+    courses ||--o{ lab_assignments : "labs"
+    materials |o--o{ lab_assignments : "task file"
+    lab_assignments ||--o{ lab_submissions : "hand-ins"
+    users ||--o{ lab_submissions : "hands in"
     organizations |o--o{ users : "members"
 
     users {
@@ -300,6 +307,7 @@ erDiagram
         string code "e.g. F.CSM101"
         string join_code UK
         int teacher_id FK
+        date starts_on "Monday of week 1"
     }
     enrollments {
         int id PK
@@ -321,6 +329,33 @@ erDiagram
         enum status "processing|ready|no_text|failed"
         int page_count
         timestamp published_at "NULL = hidden, future = scheduled"
+        enum kind "book|lecture|lab|assignment"
+        int week "1-16, NULL for books"
+    }
+    lab_assignments {
+        int id PK
+        int course_id FK
+        int material_id FK "task file"
+        enum kind "lab|assignment"
+        string title
+        int week
+        int max_score
+        timestamp opens_at "NULL = opens with its file"
+        timestamp due_at "NULL = no deadline"
+        bool allow_late
+    }
+    lab_submissions {
+        int id PK
+        int assignment_id FK
+        int student_id FK "UK with assignment_id"
+        string stored_name "file in bucket"
+        bool is_late
+        int attempt
+        enum status "submitted|ai_reviewed|ai_failed|returned"
+        float ai_score
+        json ai_review "teacher only"
+        float score
+        text feedback
     }
     course_events {
         int id PK
@@ -434,9 +469,15 @@ erDiagram
     }
 ```
 
-The 20th table, `system_settings` (key → value, e.g. the daily LLM limit), has no links and is left out of the
+The 22nd table, `system_settings` (key → value, e.g. the daily LLM limit), has no links and is left out of the
 picture. `materials.published_at` decides what students and the AI may use: new uploads are hidden (NULL), the
 teacher publishes them now or schedules a later time, and only `ready` files with `published_at ≤ now` are searched.
+`materials.kind`: a **book** is open at once (published at upload); **lectures** and **labs** sit in a semester
+week (1–16) and open when the teacher publishes them or at their week's start (`courses.starts_on` + 7·(week−1)).
+Uploading a **lab** or **assignment** (бие даалт) file also creates its `lab_assignments` row (`kind` lab /
+assignment, title from the file name, `opens_at` NULL = opens with the file, `due_at` NULL = no deadline); the
+teacher may add a deadline and points later. `lab_submissions` holds one hand-in per student per work item;
+`ai_review` is shown only to the teacher.
 `organizations` is the admin's list of schools / universities / companies; every sign-up picks one (students and
 teachers sign up themselves, admins are created by an admin).
 
@@ -495,12 +536,16 @@ flowchart TD
     D --> E["202 Accepted (instantly)"]
     D --> F["Background task: process_material()"]
     F --> G["parse.py on a temp copy: text per page<br/>(pypdf / python-docx)"]
-    G --> H{"Legacy Mongolian font?<br/>(Çîðèëãî)"}
+    G --> O{"PDF page without text?<br/>(scanned image)"}
+    O -- "yes + Tesseract installed" --> OC["ocr.py: draw page at 300 dpi (pypdfium2)<br/>→ Tesseract mon+eng → page marked OCR"]
+    O -- no --> H
+    OC --> H
+    H{"Legacy Mongolian font?<br/>(Çîðèëãî)"}
     H -- yes --> I["cp1251 fix + ³→ү, °→ө …"]
     H -- no --> J
     I --> J["chunking.py: ~600 chars,<br/>100 overlap, keep page number"]
     J --> K{"Any text?"}
-    K -- no --> N1["status = no_text"]
+    K -- no --> N1["status = no_text<br/>(error ocr_unavailable if no Tesseract)"]
     K -- yes --> L["embeddings.py: 384-dim vector<br/>per chunk (local model)"]
     L --> M["INSERT chunks<br/>status = ready"]
     M --> TQ["Teacher clicks «AI ноорог үүсгэх»<br/>(drafts.py → background job)"]
@@ -635,19 +680,25 @@ flowchart TD
     Register -- "student + organization" --> SDash
     Register -- "teacher + organization" --> TDash
 
-    SDash --> SCal["/student/calendar<br/>events, material unlocks, card reviews"]
+    SDash --> SCal["/student/calendar<br/>events, unlocks, lab deadlines, card reviews"]
     SDash --> SC["/student/courses/[id]<br/>published materials, FAQ"]
     SC --> STopic["…/study<br/>summaries + glossary"]
     SC --> SChat["…/chat"]
     SC --> SQuiz["…/quiz"]
     SC --> SCards["…/flashcards"]
     SC --> SProg["…/progress"]
+    SC --> SLabs["…/labs<br/>hand in, deadline, grade"]
+    SC --> SAsg["…/assignments<br/>бие даалт: hand in, grade"]
     SC --> SMat["…/materials/[mid]<br/>PDF viewer ?page=N"]
     SChat -- "citation click" --> SMat
 
     TDash --> TCal["/teacher/calendar<br/>add classes, exams, deadlines"]
     TDash --> TC["/teacher/courses/[id]<br/>overview"]
-    TC --> TMats["…/materials<br/>upload, publish, schedule, hide"]
+    TC --> TMats["…/materials<br/>book, weeks 1-16 (lecture | lab), assignments"]
+    TC --> TLabs["…/labs<br/>from uploaded lab files"]
+    TLabs --> TLab["…/labs/[labId]<br/>hand-ins, AI review, grade"]
+    TC --> TAsg["…/assignments<br/>from uploaded бие даалт files"]
+    TAsg --> TAsgOne["…/assignments/[labId]<br/>hand-ins, AI review, grade"]
     TC --> TDrafts["…/drafts<br/>review queue"]
     TC --> TFaq["…/faq"]
     TC --> TSearch["…/search (test search)"]
@@ -688,17 +739,20 @@ flowchart TB
 stateDiagram-v2
     [*] --> processing : upload (202)
     processing --> ready : text found, chunks saved
-    processing --> no_text : scanned PDF, no text
+    processing --> no_text : no text, OCR missing or found nothing
     processing --> failed : error while reading
     failed --> processing : teacher clicks "reprocess"
     no_text --> processing : reprocess
     ready --> processing : reprocess
     ready --> [*] : delete (file, chunks, drafts removed)
     note right of ready
+        Scanned pages are read with OCR (Tesseract);
+        materials.ocr_pages lists them for the teacher to check.
         Separately, published_at decides who sees it:
-        hidden after upload, then published now
-        or scheduled. Students and the AI use only
-        ready files with published_at before now.
+        a book is published at upload; a lecture, lab
+        or assignment is hidden, then published now, scheduled, or
+        opened at its week start. Students and the AI
+        use only ready files with published_at before now.
     end note
 ```
 
@@ -730,3 +784,44 @@ stateDiagram-v2
         Rejected items stay so they are not proposed again.
     end note
 ```
+
+---
+
+## 16. Lab work: hand-in, AI review, teacher grade (sequence)
+
+<!-- file: 16-lab-review-sequence -->
+```mermaid
+sequenceDiagram
+    actor S as Student
+    actor T as Teacher
+    participant API as FastAPI /labs
+    participant St as Storage (bucket)
+    participant BG as Background task
+    participant G as Gemini
+    participant DB as PostgreSQL
+
+    T->>API: POST /courses/{id}/materials (lab or assignment file, week)
+    API->>DB: materials row + lab_assignments row (opens with the file, no deadline)
+    T->>API: POST /materials/publish, optional PATCH /labs/{lab} (due_at, max_score)
+    S->>API: POST /labs/{lab}/submission (PDF or DOCX)
+    API->>API: size + file signature, late? allow_late?
+    API->>St: put file
+    API->>DB: lab_submissions status = submitted
+    API-->>S: 202 "Илгээсэн, багш шалгаж байна"
+    API->>BG: review_submission(id)
+    BG->>DB: daily LLM limit reached?
+    BG->>St: local_copy of the hand-in, lab task file
+    BG->>G: task + student text (as data) + JSON schema
+    G-->>BG: score, summary, strengths, issues, suggestions
+    BG->>DB: ai_review, status = ai_reviewed (or ai_failed + code)
+    T->>API: GET /labs/{lab}/submissions
+    API-->>T: roster with AI review (teacher only)
+    T->>API: PATCH submission (score, feedback, return_to_student)
+    API->>DB: status = returned
+    S->>API: GET /labs
+    API-->>S: score + feedback (never the AI review)
+```
+
+The AI only prepares a review; the grade the student sees is always the teacher's. A failed review
+(limit reached, scanned file without text, Gemini error) leaves the work for the teacher to grade by hand.
+

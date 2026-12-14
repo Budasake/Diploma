@@ -8,6 +8,7 @@ from enum import StrEnum
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    JSON,
     BigInteger,
     DateTime,
     Enum,
@@ -36,6 +37,20 @@ class MaterialStatus(StrEnum):
     failed = "failed"  # something went wrong; see `error`
 
 
+class MaterialKind(StrEnum):
+    """What the file is. Books are open to enrolled students at once; lectures, lab
+    instructions and assignments stay hidden until the teacher opens them (usually
+    week by week)."""
+
+    book = "book"  # textbook / reference — always visible (published on upload)
+    lecture = "lecture"
+    lab = "lab"  # lab instructions (students hand in work under Лаборатори)
+    assignment = "assignment"  # бие даалт — students hand in work under «Бие даалт»
+
+
+SEMESTER_WEEKS = 16
+
+
 class Material(Base):
     __tablename__ = "materials"
 
@@ -46,6 +61,14 @@ class Material(Base):
     topic_id: Mapped[int | None] = mapped_column(
         ForeignKey("topics.id", ondelete="SET NULL"), index=True
     )
+
+    kind: Mapped[MaterialKind] = mapped_column(
+        Enum(MaterialKind, name="material_kind", values_callable=lambda e: [m.value for m in e]),
+        default=MaterialKind.lecture,
+        server_default=MaterialKind.lecture.value,
+    )
+    # Semester week 1–16 for lectures and labs (None = not placed in a week, e.g. books).
+    week: Mapped[int | None] = mapped_column(Integer)
 
     # Name shown to people (the original file name) and where the file is stored on disk.
     filename: Mapped[str] = mapped_column(String(255))
@@ -65,6 +88,8 @@ class Material(Base):
     error: Mapped[str | None] = mapped_column(Text)
     page_count: Mapped[int | None] = mapped_column(Integer)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    # PDF pages whose text came from OCR (scanned images) — the teacher should check them.
+    ocr_pages: Mapped[list[int] | None] = mapped_column(JSON)
 
     # When students can see the file. None = hidden (the default after upload, so the
     # teacher decides); a future time = scheduled, it "unlocks" then by itself. The AI

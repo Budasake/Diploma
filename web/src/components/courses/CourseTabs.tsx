@@ -7,6 +7,8 @@ const TABS = {
   student: [
     { key: "chat", label: "Чат", path: "/chat" },
     { key: "materials", label: "Материал", path: "" },
+    { key: "labs", label: "Лаборатори", path: "/labs" },
+    { key: "assignments", label: "Бие даалт", path: "/assignments" },
     { key: "study", label: "Хураангуй", path: "/study" },
     { key: "quiz", label: "Сорил", path: "/quiz" },
     { key: "flashcards", label: "Флэшкарт", path: "/flashcards" },
@@ -15,6 +17,8 @@ const TABS = {
   teacher: [
     { key: "overview", label: "Тойм", path: "" },
     { key: "materials", label: "Материал", path: "/materials" },
+    { key: "labs", label: "Лаборатори", path: "/labs" },
+    { key: "assignments", label: "Бие даалт", path: "/assignments" },
     { key: "drafts", label: "AI ноорог", path: "/drafts" },
     { key: "faq", label: "FAQ", path: "/faq" },
     { key: "analytics", label: "Анализ", path: "/analytics" },
@@ -54,6 +58,7 @@ export default function CourseTabs(
           <p className="truncate text-sm text-muted">
             {course.code ? `${course.code} · ` : ""}
             {role === "student" ? course.teacher_name : `${course.student_count} оюутан`}
+            {course.current_week ? ` · ${course.current_week}-р 7 хоног` : ""}
           </p>
         </div>
         {role === "teacher" && course.join_code && (
