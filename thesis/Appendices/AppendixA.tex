@@ -1,39 +1,86 @@
 % Хавсралт A
+\chapter{Чатботын гол кодын хэсгүүд}
+\label{AppendixA}
 
-%\chapter{Хавсралтын нэр} % Main appendix title
+\section{AI-д өгөх зааварчилгаа}
+Чатбот Gemini-д асуулт бүрийн өмнө дараах зааварчилгааг өгнө (\texttt{backend/app/ai/prompt.py}):
 
-\label{AppendixA} % For referencing this appendix elsewhere, use \ref{AppendixA}
-\chapter*{Чухал кодын хэсгүүд}
-\section*{Хэрэглэгчийн бүртгэл үүсгэх кодын хэсэг}
+\begin{quote}
+\small
+Чи «\{хичээл\}» хичээлийн AI туслах. Оюутны асуултад ЗӨВХӨН доор өгөгдсөн МАТЕРИАЛ дээр тулгуурлан хариул.
+\begin{enumerate}
+  \item Материалд байхгүй мэдээллийг бүү зохио. Хариулт материалд байхгүй бол яг ингэж бич: «Энэ асуултын хариулт
+        хичээлийн материалд олдсонгүй.»
+  \item Оюутны асуусан хэлээр хариул. Англи материалыг монгол руу орчуулж тайлбарлаж болно.
+  \item Эхлээд 1--2 өгүүлбэрээр шууд хариул, дараа нь шаардлагатай бол дэлгэрүүл.
+  \item Markdown ашиглаж уншихад хялбар болго (тод нэр томьёо, жагсаалт, хүснэгт, код).
+  \item Үйл явц тайлбарлахад тусалбал жижиг mermaid диаграм зур.
+  \item Материалаас авсан өгүүлбэр бүрийн төгсгөлд эх сурвалжийн дугаарыг [1], [2] гэж бич. Файлын нэр, хуудас
+        өөрөө бүү бич -- зөвхөн дугаар.
+  \item Хувийн мэдээлэл бүү асуу. Хичээлтэй холбоогүй асуултад хариулахгүй.
+\end{enumerate}
+\end{quote}
 
-\begin{lstlisting}
-import numpy as np
-    
-def incmatrix(genl1,genl2):
-    m = len(genl1)
-    n = len(genl2)
-    M = None #to become the incidence matrix
-    VT = np.zeros((n*m,1), int)  #dummy variable
-    
-    #compute the bitwise xor matrix
-    M1 = bitxormatrix(genl1)
-    M2 = np.triu(bitxormatrix(genl2),1) 
+\section{Эх сурвалжийг кодоор үүсгэх}
+AI-ийн хариултад байгаа [n] дугаарыг тухайн хэсгийн файл, хуудас болгон хувиргана. Байхгүй дугаарыг AI зохиосон
+гэж үзээд хасна.
 
-    for i in range(m-1):
-        for j in range(i+1, m):
-            [r,c] = np.where(M2 == M1[i,j])
-            for k in range(len(r)):
-                VT[(i)*n + r[k]] = 1;
-                VT[(i)*n + c[k]] = 1;
-                VT[(j)*n + r[k]] = 1;
-                VT[(j)*n + c[k]] = 1;
-                
-                if M is None:
-                    M = np.copy(VT)
-                else:
-                    M = np.concatenate((M, VT), 1)
-                
-                VT = np.zeros((n*m,1), int)
-    
-    return M
+\begin{lstlisting}[caption={Эх сурвалж үүсгэх код}, label={lst:citations}]
+def extract_citations(answer: str, sources: list[Source]) -> list[dict]:
+    """Citations for every valid [n] the answer used, in order of first use."""
+    by_n = {s.n: s for s in sources}
+    used: list[int] = []
+    for match in _MARKER.finditer(answer):
+        for number in re.findall(r"\d+", match.group(0)):
+            n = int(number)
+            if n in by_n and n not in used:
+                used.append(n)
+    return [
+        {
+            "n": n,
+            "material_id": by_n[n].hit.chunk.material_id,
+            "filename": by_n[n].hit.filename,
+            "page": by_n[n].hit.chunk.page,
+        }
+        for n in used
+    ]
 \end{lstlisting}
+
+\section{Флэшкартын Leitner арга}
+\begin{lstlisting}[caption={Флэшкартын давталтын хугацаа}, label={lst:leitner}]
+INTERVAL_DAYS = {1: 0, 2: 1, 3: 3, 4: 7, 5: 16}   # box -> days until next review
+
+def next_box(box: int, known: bool) -> int:
+    return min(box + 1, 5) if known else 1
+
+def record_review(db, student_id, term_id, known, now=None):
+    now = now or datetime.now(UTC)
+    review = get_or_create_review(db, student_id, term_id)
+    review.box = next_box(review.box, known)
+    review.next_review_at = now + timedelta(days=INTERVAL_DAYS[review.box])
+    review.review_count += 1
+    return review
+\end{lstlisting}
+
+\section{API-ийн бүлгүүд}
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{|l|c|p{9cm}|}
+\hline
+\rowcolor{lightlightgray} \textbf{Бүлэг} & \textbf{Тоо} & \textbf{Үүрэг} \\ \hline
+labs & 11 & Лаборатори, бие даалт, илгээлт, AI ба багшийн үнэлгээ \\ \hline
+materials & 10 & Материал оруулах, жагсаах, нийтлэх, файл үзэх \\ \hline
+admin & 10 & Хэрэглэгч, байгууллага, AI хэрэглээ, тохиргоо \\ \hline
+courses & 9 & Хичээл, элсэлт, оюутнууд \\ \hline
+learning & 8 & Сорил, флэшкарт, ахиц \\ \hline
+drafts & 7 & AI ноорог үүсгэх, батлах \\ \hline
+faq & 6 & Багшийн FAQ, Word-оос импортлох \\ \hline
+topics & 5 & Хичээлийн сэдэв \\ \hline
+auth, chat, calendar & 4 тус бүр & Нэвтрэлт; чат ба ярианы түүх; хуанли \\ \hline
+health, search, analytics, organizations & 1 тус бүр & Төлөв; туршилтын хайлт; анализ; байгууллагын жагсаалт \\ \hline
+\textbf{Нийт} & \textbf{82} & \\ \hline
+\end{tabular}
+\caption{Серверийн API-ийн бүлгүүд}
+\label{tab:api}
+\end{table}
