@@ -55,7 +55,7 @@ class SubmissionCounts(BaseModel):
     students: int  # enrolled
     submitted: int  # handed in (any status)
     late: int
-    ai_reviewed: int  # waiting for the teacher with an AI review
+    ai_reviewed: int  # waiting for the teacher (AI review ready, or AI failed → grade by hand)
     returned: int  # graded and returned
 
 

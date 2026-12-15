@@ -54,10 +54,11 @@ GARBLED = (
 )
 
 
+# The PDF itself has the stray "Х" before "АМЖИЛТ"; the decoder keeps it.
 def test_garbled_text_is_detected_and_decoded():
     assert looks_like_legacy_mongolian(GARBLED)
     assert decode_legacy_mongolian(GARBLED) == (
-        "Зорилго: Интерпретаторын үндсийг ойлгох. Хөгжүүлэх хоёр • Өгөгдсөн АМЖИЛТ ХҮСЬЕ"
+        "Зорилго: Интерпретаторын үндсийг ойлгох. Хөгжүүлэх хоёр • Өгөгдсөн ХАМЖИЛТ ХҮСЬЕ"
     )
 
 

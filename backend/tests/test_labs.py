@@ -220,6 +220,16 @@ def test_ai_failure_lets_the_teacher_grade_by_hand(teacher, enrolled_student, co
     assert (row["status"], row["ai_error"], row["ai_review"]) == ("ai_failed", "ai_error", None)
 
 
+def test_ai_failed_hand_in_counts_as_waiting_for_the_teacher(
+    teacher, enrolled_student, course, lab, gemini
+):
+    gemini.reply = RuntimeError("Gemini down")
+
+    submit(enrolled_student, course["id"], lab["id"])
+
+    assert roster(teacher, course["id"], lab["id"])["lab"]["counts"]["ai_reviewed"] == 1
+
+
 def test_daily_llm_limit_skips_the_ai(teacher, enrolled_student, course, lab, gemini, monkeypatch):
     monkeypatch.setattr(lab_review, "llm_limit_reached", lambda db: True)
 

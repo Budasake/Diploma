@@ -97,8 +97,9 @@ def _counts(db: Session, course: Course, lab_ids: list[int]) -> dict[int, Submis
             LabSubmission.assignment_id,
             func.count(LabSubmission.id),
             func.count(LabSubmission.id).filter(LabSubmission.is_late),
+            # waiting for the teacher: with an AI review, or the AI failed (grade by hand)
             func.count(LabSubmission.id).filter(
-                LabSubmission.status == SubmissionStatus.ai_reviewed
+                LabSubmission.status.in_([SubmissionStatus.ai_reviewed, SubmissionStatus.ai_failed])
             ),
             func.count(LabSubmission.id).filter(LabSubmission.status == SubmissionStatus.returned),
         )

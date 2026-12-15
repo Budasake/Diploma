@@ -85,6 +85,21 @@ def _numbers(text: str) -> set[str]:
     return set(re.findall(r"\d+", text))
 
 
+# A comparison question («X ба Y-ийн ялгаа», «харьцуулна уу») asks about two things.
+# The embedding model still puts it very close to a question about one of them:
+# «Интерпретатор ба компайлерын ялгаа юу вэ?» ↔ FAQ «Интерпретатор гэж юу вэ?» = 0.82
+# (above the FAQ threshold), and the student got only the definition.
+_COMPARISON = re.compile(r"ялга|харьцуул|\bvs\b|versus|differen|compar", re.IGNORECASE)
+
+
+def _same_kind(asked: str, stored: str) -> bool:
+    """A stored question (FAQ / cache) may answer the asked one only if both have the
+    same numbers and both are — or both are not — comparisons."""
+    return _numbers(stored) == _numbers(asked) and bool(_COMPARISON.search(stored)) == bool(
+        _COMPARISON.search(asked)
+    )
+
+
 def passes_gate(found: HybridResult) -> bool:
     """Step 4: is anything in the materials relevant enough to ask the LLM?
 
@@ -128,15 +143,15 @@ def route_question(
 
     # 2. Teacher FAQ.
     # Numbers must match: «3-р долоо хоног» and «4-р долоо хоног» look almost the same
-    # to the embedding model, but they are different questions.
-    asked_numbers = _numbers(question)
+    # to the embedding model, but they are different questions. So must the kind:
+    # «X ба Y-ийн ялгаа» is not answered by «X гэж юу вэ?».
     faq = (
         []
         if follow_up
         else [
             hit
             for hit in search_faq(db, course.id, vector, limit=5)
-            if _numbers(hit.item.question) == asked_numbers
+            if _same_kind(question, hit.item.question)
         ][:2]
     )
     if faq and faq[0].similarity >= settings.faq_threshold:
@@ -168,9 +183,9 @@ def route_question(
         if row is not None:
             cached, d = row
             similarity = round(1 - float(d), 4)
-            # Numbers must match: "3-р лаборатори" must not reuse the answer for "4-р".
-            same_numbers = _numbers(cached.question) == asked_numbers
-            if similarity >= settings.cache_threshold and same_numbers:
+            # "3-р лаборатори" must not reuse the answer for "4-р", nor a comparison
+            # the answer for a single term (and the other way round).
+            if similarity >= settings.cache_threshold and _same_kind(question, cached.question):
                 cached.hit_count += 1
                 cached.last_hit_at = datetime.now(UTC)
                 db.commit()

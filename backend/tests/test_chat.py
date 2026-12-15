@@ -242,6 +242,35 @@ def test_faq_numbers_must_match(teacher, monkeypatch):
     assert getattr(answer, "route", None) != Route.faq
 
 
+def test_comparison_question_does_not_get_a_single_term_faq(teacher, monkeypatch):
+    course = _course_with_faq(
+        teacher, [("Интерпретатор гэж юу вэ?", "Программыг мөр мөрөөр нь ажиллуулдаг систем.")]
+    )
+    # Real model: 0.82 between these two — above the FAQ threshold.
+    monkeypatch.setattr("app.ai.router.embed_query", lambda text: _faq_vector(course["id"]))
+
+    with SessionLocal() as db:
+        answer = route_question(
+            db, db.get(Course, course["id"]), "Интерпретатор ба компайлерын ялгаа юу вэ?", []
+        )
+
+    assert getattr(answer, "route", None) != Route.faq
+
+
+def test_comparison_question_matches_a_comparison_faq(teacher, monkeypatch):
+    course = _course_with_faq(
+        teacher, [("Стек ба овоолгын ялгаа юу вэ?", "Стек нь автомат, овоолго нь динамик.")]
+    )
+    monkeypatch.setattr("app.ai.router.embed_query", lambda text: _faq_vector(course["id"]))
+
+    with SessionLocal() as db:
+        answer = route_question(
+            db, db.get(Course, course["id"]), "Стек, овоолго хоёр юугаараа ялгаатай вэ?", []
+        )
+
+    assert answer.route == Route.faq
+
+
 def test_two_equally_close_faq_answers_are_both_shown(teacher, monkeypatch):
     course = _course_with_faq(
         teacher,
