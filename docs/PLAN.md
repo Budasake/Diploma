@@ -103,8 +103,8 @@ So: FAQ threshold around **0.75–0.8**; "not in the materials" gate around **0.
 ## M3 — what was built (22 Nov 2026)
 - Tables `conversations`, `messages` (route, citations JSON, FAQ id, best score, latency, LLM model, tokens) and
   `answer_cache` (question vector, answer, citations, materials fingerprint, hit count). Migration 006.
-- Router `backend/app/ai/router.py`: rules → FAQ (≥ 0.75, numbers must match, near-tie → show both answers) →
-  cache (≥ 0.92, same materials fingerprint, numbers must match) → retrieval gate (< 0.40 → "not found") →
+- Router `backend/app/ai/router.py`: rules → FAQ (≥ 0.75, numbers and comparison words must match, near-tie → show both answers) →
+  cache (≥ 0.92, same materials fingerprint, numbers and comparison words must match) → retrieval gate (< 0.40 → "not found") →
   Gemini with the top passages (≥ 0.40, max 5). Follow-ups («дэлгэрэнгүй…», short replies) skip FAQ and cache and
   search together with the previous question; they are never cached.
 - LLM `backend/app/ai/llm.py`: `gemini-3.5-flash`, thinking off (3× faster), temperature 0.2, 45 s timeout,
@@ -124,6 +124,9 @@ So: FAQ threshold around **0.75–0.8**; "not in the materials" gate around **0.
   heartbeat comment every 5 s + `proxyTimeout: 120000`.
 - «Дэлгэрэнгүй тайлбарлана уу» matched the FAQ «Пролог гэж юу вэ?» (0.76) → follow-ups never use the FAQ.
 - 16 FAQ questions differ only by a number («3-р долоо хоног»…) → numbers must match for FAQ and cache.
+- «Интерпретатор ба компайлерын ялгаа юу вэ?» matched the FAQ «Интерпретатор гэж юу вэ?» (0.82), so the student
+  got only a definition (found in the 2026-12-15 end-to-end check) → a comparison question («ялгаа», «харьцуул»)
+  only matches a comparison FAQ / cached question, and the other way round.
 - If the student leaves mid-answer, the partial answer is still saved (for the log).
 
 **Measured on F.CSM101 (4 files + 85 FAQ, 22 test questions, real Gemini):**
