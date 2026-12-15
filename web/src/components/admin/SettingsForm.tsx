@@ -46,7 +46,7 @@ export default function SettingsForm({ settings }: { settings: SystemSettings })
       <label className="block">
         <span className="font-medium">Өдрийн AI дуудлагын хязгаар</span>
         <span className="mt-1 block text-sm text-muted">
-          Бүх хичээлийн нийлбэрээр өдөрт хэдэн удаа Gemini-г дуудаж болох вэ (чатын AI хариулт + ноорог үүсгэлт). Хязгаарт
+          Бүх хичээлийн нийлбэрээр өдөрт хэдэн удаа Gemini-г дуудаж болох вэ (чатын AI хариулт + ноорог үүсгэлт + лабораторийн AI шалгалт). Хязгаарт
           хүрэхэд чат «өнөөдрийн хязгаар дууссан» гэж хэлнэ, FAQ болон багшийн баталсан агуулга үргэлжлэн ажиллана.
           0 = хязгааргүй.
         </span>
