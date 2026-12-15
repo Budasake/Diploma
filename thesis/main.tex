@@ -45,7 +45,13 @@ headsepline, % Толгой мөрийн доогуур шугам татахы�
 \newcommand{\legacytext}[1]{{\fontencoding{T1}\selectfont #1}} % Хуучин фонтын эвдэрсэн текст
 \else % Компьютер дээр (VS Code + tectonic / XeLaTeX)
 \usepackage{fontspec}
-\setmainfont{Times New Roman}
+\setmainfont{cmun}[
+  Extension=.otf,
+  UprightFont=*rm,
+  BoldFont=*bx,
+  ItalicFont=*ti,
+  BoldItalicFont=*bi
+]
 \setmonofont{Menlo}[Scale=0.85]
 \usepackage[english]{babel}
 \babelprovide[import,main]{mongolian}
