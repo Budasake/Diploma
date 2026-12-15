@@ -66,7 +66,7 @@ def submit(client, course_id, lab_id, data=WORK, name="lab1.pdf", note=None):
     form = {"note": note} if note else {}
     return client.post(
         f"/api/courses/{course_id}/labs/{lab_id}/submission",
-        files={"file": (name, data, "application/pdf")},
+        files={"files": (name, data, "application/pdf")},
         data=form,
     )
 
@@ -191,16 +191,66 @@ def test_docx_hand_in_works(teacher, enrolled_student, course, lab, gemini):
     response = enrolled_student.post(
         f"/api/courses/{course['id']}/labs/{lab['id']}/submission",
         files={
-            "file": ("тайлан.docx", make_docx(["Stack-ийн тайлан"]), "application/octet-stream")
+            "files": ("тайлан.docx", make_docx(["Stack-ийн тайлан"]), "application/octet-stream")
         },
     )
     assert response.status_code == 202
     assert "Stack-ийн тайлан" in gemini.last_prompt
 
 
-def test_other_file_types_are_refused(enrolled_student, course, lab):
-    response = submit(enrolled_student, course["id"], lab["id"], data=b"print(1)", name="a.py")
-    assert response.status_code == 415
+def hand_in_files(client, course_id, lab_id, items):
+    return client.post(
+        f"/api/courses/{course_id}/labs/{lab_id}/submission",
+        files=[("files", (name, data, "application/octet-stream")) for name, data in items],
+    )
+
+
+def test_source_code_can_be_handed_in(enrolled_student, course, lab, gemini):
+    code = "def push(stack, x):\n    stack.append(x)  # Stack-д нэмэх\n".encode()
+
+    response = submit(enrolled_student, course["id"], lab["id"], data=code, name="stack.py")
+
+    assert response.status_code == 202
+    assert response.json()["files"][0]["file_type"] == "py"
+    assert "stack.append(x)" in gemini.last_prompt  # the AI reads the code as it is
+
+
+def test_report_and_code_together_up_to_three_files(enrolled_student, course, lab, gemini):
+    response = hand_in_files(
+        enrolled_student,
+        course["id"],
+        lab["id"],
+        [
+            ("report.pdf", WORK),
+            ("main.cpp", b"int main() { return 0; }"),
+            ("Stack.java", b"class S {}"),
+        ],
+    )
+
+    assert response.status_code == 202
+    assert [f["filename"] for f in response.json()["files"]] == [
+        "report.pdf",
+        "main.cpp",
+        "Stack.java",
+    ]
+    assert "int main()" in gemini.last_prompt and "class S {}" in gemini.last_prompt
+
+
+def test_more_than_three_files_are_refused(enrolled_student, course, lab):
+    items = [(f"f{n}.py", b"x = 1") for n in range(4)]
+
+    response = hand_in_files(enrolled_student, course["id"], lab["id"], items)
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "too_many_files"
+
+
+def test_binary_or_unknown_files_are_refused(enrolled_student, course, lab):
+    exe = submit(enrolled_student, course["id"], lab["id"], data=b"MZ\x90\x00", name="a.exe")
+    fake_code = submit(enrolled_student, course["id"], lab["id"], data=b"\x00\x01", name="a.py")
+
+    assert exe.status_code == 415
+    assert fake_code.status_code == 415
 
 
 def test_teacher_cannot_hand_in(teacher, course, lab):
@@ -345,7 +395,11 @@ def test_only_the_teacher_and_the_author_can_open_the_file(
     make_user(email="classmate@example.com", role=UserRole.student)
     classmate = login_as("classmate@example.com")
     classmate.post("/api/courses/join", json={"join_code": course["join_code"]})
-    url = f"/api/courses/{course['id']}/labs/{lab['id']}/submissions/{sid}/file"
+    sub = roster(teacher, course["id"], lab["id"])["rows"][0]["submission"]
+    url = (
+        f"/api/courses/{course['id']}/labs/{lab['id']}/submissions/{sid}"
+        f"/files/{sub['files'][0]['id']}"
+    )
 
     assert teacher.get(url).content == WORK
     assert enrolled_student.get(url).status_code == 200
@@ -370,3 +424,20 @@ def test_deleting_a_lab_removes_hand_in_files(teacher, enrolled_student, course,
     assert teacher.delete(f"/api/courses/{course['id']}/labs/{lab['id']}").status_code == 204
 
     assert len(list(get_settings().upload_dir.iterdir())) == before - 1
+
+
+def test_teacher_sees_code_as_plain_text(teacher, enrolled_student, course, lab, gemini):
+    submit(
+        enrolled_student, course["id"], lab["id"], data=b"<script>alert(1)</script>", name="x.html"
+    )
+    sub = roster(teacher, course["id"], lab["id"])["rows"][0]["submission"]
+    url = (
+        f"/api/courses/{course['id']}/labs/{lab['id']}/submissions/{sub['id']}"
+        f"/files/{sub['files'][0]['id']}"
+    )
+
+    response = teacher.get(url)
+
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.text == "<script>alert(1)</script>"

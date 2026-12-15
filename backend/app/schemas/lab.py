@@ -59,14 +59,19 @@ class SubmissionCounts(BaseModel):
     returned: int  # graded and returned
 
 
+class SubmissionFile(BaseModel):
+    id: int
+    filename: str
+    file_type: str  # extension: pdf, docx, py, cpp …
+    size_bytes: int
+
+
 class MySubmission(BaseModel):
     """What a student sees about their own hand-in. No AI review, and the grade only
     once the teacher has returned it."""
 
     id: int
-    filename: str
-    file_type: str
-    size_bytes: int
+    files: list[SubmissionFile]
     note: str | None
     submitted_at: datetime
     is_late: bool
@@ -114,9 +119,7 @@ class TeacherSubmission(BaseModel):
     student_id: int
     student_name: str
     student_email: str
-    filename: str
-    file_type: str
-    size_bytes: int
+    files: list[SubmissionFile]
     note: str | None
     submitted_at: datetime
     is_late: bool

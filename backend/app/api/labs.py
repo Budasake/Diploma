@@ -7,8 +7,8 @@ Who can do what:
 - Teacher of the course (or admin): create / change / delete labs, see every
   student's hand-in with the AI review, re-run the AI, grade and return.
 - Enrolled student: see work that is open (its own opens_at, or its file is
-  published), hand in one file
-  (PDF/DOCX + a note) — again until the teacher returns a grade — and see the
+  published), hand in 1–3 files (PDF / DOCX report and / or source-code files) and a
+  note — again until the teacher returns a grade — and see the
   teacher's grade and feedback once returned. Never the AI review.
 - Anyone else: 404, as with courses.
 """
@@ -34,12 +34,14 @@ from app.ai.lab_review import review_submission
 from app.api.courses import can_manage, get_managed_course, get_visible_course
 from app.api.deps import CurrentUser, DbSession
 from app.core.storage import get_storage
-from app.core.uploads import FILE_TYPES, stage_upload
+from app.core.uploads import content_type_for, is_code, stage_upload
 from app.models import (
+    MAX_SUBMISSION_FILES,
     Course,
     Enrollment,
     LabAssignment,
     LabSubmission,
+    LabSubmissionFile,
     Material,
     SubmissionStatus,
     User,
@@ -56,6 +58,7 @@ from app.schemas.lab import (
     MySubmission,
     RosterRow,
     SubmissionCounts,
+    SubmissionFile,
     TeacherSubmission,
 )
 
@@ -119,15 +122,20 @@ def _counts(db: Session, course: Course, lab_ids: list[int]) -> dict[int, Submis
     }
 
 
+def _files(sub: LabSubmission) -> list[SubmissionFile]:
+    return [
+        SubmissionFile(id=f.id, filename=f.filename, file_type=f.file_type, size_bytes=f.size_bytes)
+        for f in sub.files
+    ]
+
+
 def _my_submission(sub: LabSubmission | None) -> MySubmission | None:
     if sub is None:
         return None
     returned = sub.status == SubmissionStatus.returned
     return MySubmission(
         id=sub.id,
-        filename=sub.filename,
-        file_type=sub.file_type,
-        size_bytes=sub.size_bytes,
+        files=_files(sub),
         note=sub.note,
         submitted_at=sub.submitted_at,
         is_late=sub.is_late,
@@ -173,9 +181,7 @@ def _teacher_submission(sub: LabSubmission) -> TeacherSubmission:
         student_id=sub.student_id,
         student_name=sub.student.full_name,
         student_email=sub.student.email,
-        filename=sub.filename,
-        file_type=sub.file_type,
-        size_bytes=sub.size_bytes,
+        files=_files(sub),
         note=sub.note,
         submitted_at=sub.submitted_at,
         is_late=sub.is_late,
@@ -305,7 +311,11 @@ def delete_lab(course_id: int, lab_id: int, user: CurrentUser, db: DbSession) ->
     course = get_managed_course(db, course_id, user)
     lab = _get_lab(db, course, lab_id, user)
     keys = list(
-        db.scalars(select(LabSubmission.stored_name).where(LabSubmission.assignment_id == lab.id))
+        db.scalars(
+            select(LabSubmissionFile.stored_name)
+            .join(LabSubmission)
+            .where(LabSubmission.assignment_id == lab.id)
+        )
     )
     db.delete(lab)  # submissions go too (ON DELETE CASCADE)
     db.commit()
@@ -322,13 +332,14 @@ def delete_lab(course_id: int, lab_id: int, user: CurrentUser, db: DbSession) ->
 def submit_lab(
     course_id: int,
     lab_id: int,
-    file: Annotated[UploadFile, File()],
+    files: Annotated[list[UploadFile], File()],
     background: BackgroundTasks,
     user: CurrentUser,
     db: DbSession,
     note: Annotated[str | None, Form(max_length=MAX_NOTE)] = None,
 ) -> MySubmission:
-    """Hand in (or replace) the lab work. The AI review starts in the background."""
+    """Hand in (or replace) the lab work: 1–3 files (a PDF / DOCX report and / or source
+    code). A new hand-in replaces all earlier files. The AI review starts in the background."""
     course = get_visible_course(db, course_id, user)
     if user.role != UserRole.student or can_manage(user, course):
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="students_only")
@@ -345,21 +356,42 @@ def submit_lab(
     if sub is not None and sub.status == SubmissionStatus.returned:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="already_graded")
 
-    staged = stage_upload(file, prefix="lab-")
-    try:
-        get_storage().put(staged.stored_name, staged.path, staged.content_type)
-    except BaseException:
-        staged.discard()
-        raise
+    files = [f for f in files if f.filename]
+    if not files:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="no_files")
+    if len(files) > MAX_SUBMISSION_FILES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="too_many_files")
 
-    old_key = sub.stored_name if sub is not None else None
+    storage = get_storage()
+    staged, saved = [], []
+    try:
+        for upload in files:
+            staged.append(stage_upload(upload, prefix="lab-", allow_code=True))
+        for item in staged:
+            storage.put(item.stored_name, item.path, item.content_type)
+            saved.append(item.stored_name)
+    except BaseException:
+        for key in saved:  # don't leave half a hand-in in storage
+            storage.delete(key)
+        raise
+    finally:
+        for item in staged:
+            item.discard()
+
+    old_keys = [f.stored_name for f in sub.files] if sub is not None else []
     if sub is None:
         sub = LabSubmission(assignment_id=lab.id, student_id=user.id, attempt=0)
         db.add(sub)
-    sub.filename = staged.filename
-    sub.stored_name = staged.stored_name
-    sub.file_type = staged.file_type
-    sub.size_bytes = staged.size
+    sub.files = [
+        LabSubmissionFile(
+            position=n,
+            filename=item.filename,
+            stored_name=item.stored_name,
+            file_type=item.file_type,
+            size_bytes=item.size,
+        )
+        for n, item in enumerate(staged)
+    ]
     sub.note = (note or "").strip() or None
     sub.submitted_at = now
     sub.is_late = late
@@ -371,8 +403,8 @@ def submit_lab(
     sub.score = sub.feedback = None
     db.commit()
     db.refresh(sub)
-    if old_key:
-        get_storage().delete(old_key)
+    for key in old_keys:
+        storage.delete(key)
     background.add_task(review_submission, sub.id)
     return _my_submission(sub)
 
@@ -421,25 +453,37 @@ def list_submissions(
     )
 
 
-@router.get("/{lab_id}/submissions/{submission_id}/file")
+@router.get("/{lab_id}/submissions/{submission_id}/files/{file_id}")
 def open_submission_file(
-    course_id: int, lab_id: int, submission_id: int, user: CurrentUser, db: DbSession
+    course_id: int,
+    lab_id: int,
+    submission_id: int,
+    file_id: int,
+    user: CurrentUser,
+    db: DbSession,
 ) -> Response:
-    """The handed-in file: for the course's teacher, or the student who sent it."""
+    """One handed-in file: for the course's teacher, or the student who sent it.
+    PDF and code / text open in the browser; DOCX downloads."""
     course = get_visible_course(db, course_id, user)
     lab = _get_lab(db, course, lab_id, user)
     sub = _get_submission(db, lab, submission_id)
     if not can_manage(user, course) and sub.student_id != user.id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="submission_not_found")
+    item = next((f for f in sub.files if f.id == file_id), None)
+    if item is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="submission_not_found")
     try:
-        return get_storage().response(
-            sub.stored_name,
-            media_type=FILE_TYPES[sub.file_type][1],
-            filename=sub.filename,
-            inline=sub.file_type == "pdf",
+        response = get_storage().response(
+            item.stored_name,
+            media_type=content_type_for(item.file_type),
+            filename=item.filename,
+            inline=item.file_type == "pdf" or is_code(item.file_type),
         )
     except FileNotFoundError:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="submission_not_found") from None
+    # A student's .html / .js is shown as plain text, never run by the browser.
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 @router.post(

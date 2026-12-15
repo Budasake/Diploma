@@ -338,18 +338,23 @@ function SubmissionPanel({
               {sub.attempt > 1 && ` · ${sub.attempt}-р илгээлт`}
             </p>
           </div>
-          <a
-            href={submissionFileUrl(courseId, labId, sub.id)}
-            target="_blank"
-            rel="noopener"
-            className="inline-flex h-10 max-w-full items-center gap-2 rounded-xl border border-border px-3 text-sm hover:bg-surface-2"
-          >
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{sub.filename}</span>
-            <span className="shrink-0 text-xs text-muted">
-              {formatSize(sub.size_bytes)}
-            </span>
-          </a>
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2">
+            {sub.files.map((f) => (
+              <a
+                key={f.id}
+                href={submissionFileUrl(courseId, labId, sub.id, f.id)}
+                target="_blank"
+                rel="noopener"
+                className="inline-flex h-10 min-w-0 max-w-full items-center gap-2 rounded-xl border border-border px-3 text-sm hover:bg-surface-2"
+              >
+                <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{f.filename}</span>
+                <span className="shrink-0 text-xs text-muted">
+                  {formatSize(f.size_bytes)}
+                </span>
+              </a>
+            ))}
+          </div>
         </div>
         {sub.note && (
           <p className="mt-3 rounded-xl bg-surface-2/60 px-3 py-2 text-sm">

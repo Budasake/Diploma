@@ -107,10 +107,6 @@ class LabSubmission(Base):
     )
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
 
-    filename: Mapped[str] = mapped_column(String(255))
-    stored_name: Mapped[str] = mapped_column(String(100), unique=True)  # key in file storage
-    file_type: Mapped[str] = mapped_column(String(10))
-    size_bytes: Mapped[int] = mapped_column(BigInteger)
     note: Mapped[str | None] = mapped_column(Text)  # the student's comment
     submitted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     is_late: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -141,3 +137,30 @@ class LabSubmission(Base):
 
     assignment: Mapped[LabAssignment] = relationship(back_populates="submissions")
     student: Mapped[User] = relationship(foreign_keys=[student_id])
+    # The handed-in files (1…MAX_SUBMISSION_FILES): a report and/or source code.
+    files: Mapped[list["LabSubmissionFile"]] = relationship(
+        back_populates="submission",
+        order_by="LabSubmissionFile.position",
+        cascade="all, delete-orphan",
+    )
+
+
+MAX_SUBMISSION_FILES = 3
+
+
+class LabSubmissionFile(Base):
+    """One file of a hand-in: PDF / DOCX, or a source-code / text file."""
+
+    __tablename__ = "lab_submission_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    submission_id: Mapped[int] = mapped_column(
+        ForeignKey("lab_submissions.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)  # order the student chose
+    filename: Mapped[str] = mapped_column(String(255))
+    stored_name: Mapped[str] = mapped_column(String(100), unique=True)  # key in file storage
+    file_type: Mapped[str] = mapped_column(String(10))  # extension: pdf, docx, py, cpp …
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+
+    submission: Mapped[LabSubmission] = relationship(back_populates="files")

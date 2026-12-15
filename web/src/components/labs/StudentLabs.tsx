@@ -11,11 +11,14 @@ import {
   FlaskConical,
   LoaderCircle,
   MessageSquareText,
+  X,
 } from "lucide-react";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, messageForCode } from "@/lib/api-errors";
 import { formatDateTime, formatSize, formatTimeLeft } from "@/lib/format";
 import {
+  HANDIN_EXTENSIONS,
+  MAX_HANDIN_FILES,
   WORK,
   submissionFileUrl,
   type Lab,
@@ -66,7 +69,10 @@ export default function StudentLabs({
   return (
     <div className="space-y-6">
       {todo.length > 0 && (
-        <section className="space-y-3" aria-label="Хийх ажил">
+        <section
+          className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          aria-label="Хийх ажил"
+        >
           {todo.map((lab) => (
             <LabCard
               key={lab.id}
@@ -78,8 +84,13 @@ export default function StudentLabs({
         </section>
       )}
       {done.length > 0 && (
-        <section className="space-y-3" aria-label="Дүгнэгдсэн">
-          <h2 className="text-lg font-bold">Дүгнэгдсэн</h2>
+        <section
+          className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          aria-label="Дүгнэгдсэн"
+        >
+          <h2 className="text-lg font-bold sm:col-span-2 lg:col-span-3">
+            Дүгнэгдсэн
+          </h2>
           {done.map((lab) => (
             <LabCard
               key={lab.id}
@@ -109,7 +120,7 @@ function LabCard({
   const [open, setOpen] = useState(!mine && !closed);
 
   return (
-    <article className="glass rounded-2xl p-5">
+    <article className="glass min-w-0 rounded-2xl p-5">
       <div className="flex flex-wrap items-start gap-3">
         <span
           className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
@@ -183,17 +194,22 @@ function LabCard({
         <div className="mt-4 rounded-xl bg-surface-2/60 px-4 py-3 text-sm">
           <p>
             Илгээсэн:{" "}
-            <a
-              href={submissionFileUrl(courseId, lab.id, mine.id)}
-              target="_blank"
-              rel="noopener"
-              className="font-medium underline"
-            >
-              {mine.filename}
-            </a>{" "}
+            {mine.files.map((f, i) => (
+              <span key={f.id}>
+                {i > 0 && ", "}
+                <a
+                  href={submissionFileUrl(courseId, lab.id, mine.id, f.id)}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium underline"
+                >
+                  {f.filename}
+                </a>{" "}
+                <span className="text-muted">({formatSize(f.size_bytes)})</span>
+              </span>
+            ))}{" "}
             <span className="text-muted">
-              · {formatSize(mine.size_bytes)} ·{" "}
-              {formatDateTime(mine.submitted_at)}
+              · {formatDateTime(mine.submitted_at)}
               {mine.attempt > 1 && ` · ${mine.attempt}-р удаа`}
             </span>
             {mine.is_late && (
@@ -256,7 +272,7 @@ function SubmitForm({
   onDone: (s: MySubmission) => void;
   onCancel?: () => void;
 }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [note, setNote] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -264,12 +280,16 @@ function SubmitForm({
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!file) return;
-    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
-    if (!["pdf", "docx"].includes(ext))
-      return setError(messageForCode("unsupported_file_type"));
-    if (file.size > MAX_MB * 1024 * 1024)
-      return setError(messageForCode("file_too_large"));
+    if (files.length === 0) return;
+    if (files.length > MAX_HANDIN_FILES)
+      return setError(messageForCode("too_many_files"));
+    for (const file of files) {
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+      if (!HANDIN_EXTENSIONS.includes(ext))
+        return setError(messageForCode("unsupported_hand_in_type"));
+      if (file.size > MAX_MB * 1024 * 1024)
+        return setError(messageForCode("file_too_large"));
+    }
     setError(null);
     setProgress(0);
     // XMLHttpRequest (not fetch) to show upload progress.
@@ -282,14 +302,21 @@ function SubmitForm({
     xhr.onload = () => {
       setProgress(null);
       if (xhr.status === 202) onDone(xhr.response as MySubmission);
-      else setError(messageForCode(xhr.response?.detail));
+      else
+        setError(
+          messageForCode(
+            xhr.response?.detail === "unsupported_file_type"
+              ? "unsupported_hand_in_type"
+              : xhr.response?.detail,
+          ),
+        );
     };
     xhr.onerror = () => {
       setProgress(null);
       setError(NETWORK_ERROR);
     };
     const form = new FormData();
-    form.append("file", file);
+    for (const file of files) form.append("files", file);
     if (note.trim()) form.append("note", note.trim());
     xhr.send(form);
   }
@@ -305,27 +332,62 @@ function SubmitForm({
           Хугацаа хэтэрсэн — илгээвэл «хоцорсон» гэж тэмдэглэгдэнэ.
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="space-y-2">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border px-4 text-sm font-medium hover:border-primary hover:bg-primary-soft/50"
+          disabled={files.length >= MAX_HANDIN_FILES}
+          className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border px-4 text-sm font-medium hover:border-primary hover:bg-primary-soft/50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <FileUp className="h-4 w-4" aria-hidden="true" />{" "}
-          {file ? "Өөр файл сонгох" : "Файл сонгох (PDF, DOCX)"}
+          {files.length === 0 ? "Файл сонгох" : "Файл нэмэх"}
         </button>
-        {file && (
-          <span className="min-w-0 truncate text-sm">
-            {file.name}{" "}
-            <span className="text-muted">· {formatSize(file.size)}</span>
-          </span>
+        <p className="text-xs text-muted">
+          {MAX_HANDIN_FILES} хүртэл файл: тайлан (PDF, DOCX) болон кодын файл
+          (.py, .cpp, .java, .js …).
+        </p>
+        {files.length > 0 && (
+          <ul className="space-y-1">
+            {files.map((f, i) => (
+              <li
+                key={`${f.name}-${i}`}
+                className="flex items-center gap-2 rounded-lg bg-surface-2/60 px-3 py-1.5 text-sm"
+              >
+                <span className="min-w-0 flex-1 truncate">
+                  {f.name}{" "}
+                  <span className="text-muted">· {formatSize(f.size)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFiles((all) => all.filter((_, j) => j !== i))
+                  }
+                  aria-label={`${f.name} хасах`}
+                  className="cursor-pointer rounded-md p-1 text-muted hover:bg-surface hover:text-foreground"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
         <input
           ref={inputRef}
           type="file"
+          multiple
           className="hidden"
-          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          accept={HANDIN_EXTENSIONS.map((e) => `.${e}`).join(",")}
+          onChange={(e) => {
+            const picked = Array.from(e.target.files ?? []);
+            e.target.value = ""; // the same file can be picked again after removing it
+            setError(null);
+            setFiles((all) => {
+              const next = [...all, ...picked];
+              if (next.length > MAX_HANDIN_FILES)
+                setError(messageForCode("too_many_files"));
+              return next.slice(0, MAX_HANDIN_FILES);
+            });
+          }}
         />
       </div>
       <label className="block text-sm">
@@ -354,7 +416,7 @@ function SubmitForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={!file || progress !== null}
+          disabled={files.length === 0 || progress !== null}
           className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
         >
           {progress !== null && (
@@ -373,7 +435,9 @@ function SubmitForm({
         )}
       </div>
       {again && (
-        <p className="text-xs text-muted">Шинэ файл өмнөхийг орлоно.</p>
+        <p className="text-xs text-muted">
+          Шинэ илгээлт өмнөх бүх файлыг орлоно.
+        </p>
       )}
     </form>
   );

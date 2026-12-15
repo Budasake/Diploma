@@ -20,7 +20,16 @@ from sqlalchemy.orm import Session
 from app.api.deps import CurrentUser, DbSession, require_role
 from app.core.semester import current_week
 from app.core.storage import get_storage
-from app.models import Course, Enrollment, LabAssignment, LabSubmission, Material, User, UserRole
+from app.models import (
+    Course,
+    Enrollment,
+    LabAssignment,
+    LabSubmission,
+    LabSubmissionFile,
+    Material,
+    User,
+    UserRole,
+)
 from app.schemas.course import CourseCreate, CourseOut, CourseUpdate, JoinRequest, StudentOut
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -177,7 +186,8 @@ def delete_course(course_id: int, user: CurrentUser, db: DbSession) -> Response:
     # the uploaded files (disk or bucket) we remove ourselves.
     keys = list(db.scalars(select(Material.stored_name).where(Material.course_id == course.id)))
     keys += db.scalars(
-        select(LabSubmission.stored_name)
+        select(LabSubmissionFile.stored_name)
+        .join(LabSubmission)
         .join(LabAssignment)
         .where(LabAssignment.course_id == course.id)
     )

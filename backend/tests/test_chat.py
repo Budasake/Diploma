@@ -9,11 +9,20 @@ import json
 import pytest
 from sqlalchemy import func, select
 
+from app.ai import embeddings
 from app.ai.llm import LLMError, LLMStream
 from app.ai.router import route_question
 from app.ai.rules import GREETING
 from app.core.db import SessionLocal
-from app.models import CachedAnswer, Course, FaqItem, Message, Route
+from app.models import (
+    CachedAnswer,
+    Course,
+    FaqItem,
+    GlossaryTerm,
+    Message,
+    ReviewStatus,
+    Route,
+)
 from tests.conftest import publish
 from tests.sample_files import make_docx, make_pdf
 
@@ -67,11 +76,11 @@ def enrolled_student(student, course):
     return student
 
 
-def ask(client, course_id, message, conversation_id=None):
+def ask(client, course_id, message, conversation_id=None, scope=None):
     """Send a chat message and collect the streamed events."""
     response = client.post(
         f"/api/courses/{course_id}/chat",
-        json={"message": message, "conversation_id": conversation_id},
+        json={"message": message, "conversation_id": conversation_id, "scope": scope},
     )
     assert response.status_code == 200, response.text
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -142,6 +151,83 @@ def test_new_question_goes_to_the_llm_with_citations(enrolled_student, course, l
             "page": 2,
         }
     ]
+
+
+def test_lecture_category_searches_the_lectures(enrolled_student, course, llm):
+    result = ask(enrolled_student, course["id"], ON_TOPIC, scope="lecture")
+
+    assert result["route"] == "llm"
+    assert result["message"]["citations"][0]["filename"] == "lecture.pdf"
+
+
+def test_book_category_does_not_use_lectures_or_their_cached_answers(enrolled_student, course, llm):
+    ask(enrolled_student, course["id"], ON_TOPIC, scope="lecture")  # answered + cached
+    result = ask(enrolled_student, course["id"], ON_TOPIC, scope="book")
+
+    assert result["route"] == "not_found"
+    assert "өөр ангилал" in result["text"]
+    assert llm.calls == 1
+
+
+def test_approved_term_answers_only_in_its_files_category(teacher, enrolled_student, course, llm):
+    material_id = teacher.get(f"/api/courses/{course['id']}/materials").json()[0]["id"]
+    with SessionLocal() as db:
+        db.add(
+            GlossaryTerm(
+                course_id=course["id"],
+                material_id=material_id,
+                term="Давталт",
+                definition="Кодыг олон удаа ажиллуулах.",
+                page=2,
+                embedding=embeddings.embed_texts(["Давталт"])[0],
+                review_status=ReviewStatus.approved,
+            )
+        )
+        db.commit()
+
+    in_lectures = ask(enrolled_student, course["id"], "Давталт гэж юу вэ?", scope="lecture")
+    in_book = ask(enrolled_student, course["id"], "Давталт гэж юу вэ?", scope="book")
+
+    assert in_lectures["route"] == "precomputed"
+    assert in_book["route"] != "precomputed"
+
+
+def test_faq_answers_in_the_book_category(enrolled_student, course, llm):
+    result = ask(enrolled_student, course["id"], "Ирц хэдэн оноотой вэ?", scope="book")
+
+    assert result["route"] == "faq"
+
+
+def test_lab_category_does_not_use_the_faq(enrolled_student, course, llm):
+    result = ask(enrolled_student, course["id"], "Ирц хэдэн оноотой вэ?", scope="lab")
+
+    assert result["route"] != "faq"
+
+
+def test_conversation_keeps_the_category_it_started_in(enrolled_student, course, llm):
+    first = ask(enrolled_student, course["id"], ON_TOPIC, scope="lecture")
+    # The same chat asked again with another category still searches the lectures.
+    again = ask(enrolled_student, course["id"], ON_TOPIC, first["conversation_id"], scope="book")
+
+    assert again["route"] in ("llm", "cache")
+    detail = enrolled_student.get(
+        f"/api/courses/{course['id']}/conversations/{first['conversation_id']}"
+    ).json()
+    assert detail["scope"] == "lecture"
+
+
+def test_starters_offer_faq_questions_for_the_book(enrolled_student, course):
+    starters = enrolled_student.get(f"/api/courses/{course['id']}/chat/starters").json()
+
+    assert "Ирц хэдэн оноотой вэ?" in starters["book"]
+    assert starters["lecture"] and starters["lab"]  # fallback examples at least
+
+
+def test_unknown_category_is_rejected(enrolled_student, course):
+    response = enrolled_student.post(
+        f"/api/courses/{course['id']}/chat", json={"message": ON_TOPIC, "scope": "video"}
+    )
+    assert response.status_code == 422
 
 
 def test_llm_answer_is_logged(enrolled_student, course, llm):

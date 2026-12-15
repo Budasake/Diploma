@@ -12,7 +12,14 @@ from app.models.draft import (
     Summary,
 )
 from app.models.faq import FaqItem
-from app.models.lab import LabAssignment, LabSubmission, SubmissionStatus, WorkKind
+from app.models.lab import (
+    MAX_SUBMISSION_FILES,
+    LabAssignment,
+    LabSubmission,
+    LabSubmissionFile,
+    SubmissionStatus,
+    WorkKind,
+)
 from app.models.learning import FlashcardReview, QuizAnswer, QuizAttempt, Topic
 from app.models.material import SEMESTER_WEEKS, Chunk, Material, MaterialKind, MaterialStatus
 from app.models.organization import Organization, OrganizationKind
@@ -44,6 +51,8 @@ __all__ = [
     "LabAssignment",
     "WorkKind",
     "LabSubmission",
+    "LabSubmissionFile",
+    "MAX_SUBMISSION_FILES",
     "SubmissionStatus",
     "Material",
     "MaterialKind",

@@ -15,6 +15,10 @@ const messages: Record<string, string> = {
   invalid_range: "Хуанлийн хугацааны муж буруу байна.",
   unsupported_file_type: "Зөвхөн PDF болон DOCX файл оруулна уу.",
   file_too_large: "Файл хэт том байна (дээд хэмжээ 50 MB).",
+  unsupported_hand_in_type:
+    "Тайлан (PDF, DOCX) эсвэл кодын текст файл (.py, .cpp, .java, .js …) оруулна уу.",
+  too_many_files: "Нэг удаад 3 хүртэл файл илгээнэ.",
+  no_files: "Илгээх файлаа сонгоно уу.",
   empty_file: "Файл хоосон байна.",
   duplicate_material: "Энэ файл энэ хичээлд аль хэдийн орсон байна.",
   material_processing: "Файл боловсруулагдаж байна. Түр хүлээнэ үү.",

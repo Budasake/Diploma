@@ -17,13 +17,17 @@ was crowded out by a big English textbook; measured in docs/PLAN.md (M3b).
 """
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select, text
+from sqlalchemy import and_, select, text
 from sqlalchemy.orm import Session
 
 from app.ai import embeddings
-from app.models import Chunk, FaqItem, Material, MaterialStatus
+from app.models import Chunk, FaqItem, Material, MaterialKind, MaterialStatus
+
+# Which material types a search may use (None = all of them).
+Kinds = Sequence[MaterialKind] | None
 
 
 @dataclass
@@ -55,10 +59,12 @@ def search_faq(db: Session, course_id: int, vector: list[float], limit: int = 3)
     return [FaqHit(item, round(1 - float(d), 4)) for item, d in rows]
 
 
-def _usable(include_hidden: bool):
+def _usable(include_hidden: bool, kinds: Kinds = None):
     """Which files search may use: only published ones (students, chat), or every
-    ready file (the teacher's test search, the retrieval evaluation)."""
-    return Material.status == MaterialStatus.ready if include_hidden else Material.visible()
+    ready file (the teacher's test search, the retrieval evaluation). `kinds` limits
+    it to the chat category the student picked (book / lecture / lab)."""
+    usable = Material.status == MaterialStatus.ready if include_hidden else Material.visible()
+    return usable if not kinds else and_(usable, Material.kind.in_(kinds))
 
 
 def search_chunks(
@@ -67,12 +73,13 @@ def search_chunks(
     vector: list[float],
     limit: int = 5,
     include_hidden: bool = False,
+    kinds: Kinds = None,
 ) -> list[ChunkHit]:
     distance = Chunk.embedding.cosine_distance(vector)
     rows = db.execute(
         select(Chunk, Material.filename, distance)
         .join(Material, Material.id == Chunk.material_id)
-        .where(Chunk.course_id == course_id, _usable(include_hidden))
+        .where(Chunk.course_id == course_id, _usable(include_hidden, kinds))
         .order_by(distance)
         .limit(limit)
     )
@@ -104,7 +111,12 @@ def extract_keywords(question: str, limit: int = 8) -> list[str]:
 
 
 def search_keywords(
-    db: Session, course_id: int, words: list[str], limit: int = 30, include_hidden: bool = False
+    db: Session,
+    course_id: int,
+    words: list[str],
+    limit: int = 30,
+    include_hidden: bool = False,
+    kinds: Kinds = None,
 ) -> dict[int, float]:
     """chunk id → keyword score: Σ over matched words of (match strength × rarity)."""
     if not words:
@@ -117,6 +129,8 @@ def search_keywords(
         {"match": str(KEYWORD_MATCH)},
     )
     published = "" if include_hidden else "AND m.published_at <= now()"
+    if kinds:
+        published += " AND m.kind::text = ANY(CAST(:kinds AS text[]))"
     rows = db.execute(
         text(
             f"""
@@ -136,7 +150,12 @@ def search_keywords(
             LIMIT :limit
             """
         ),
-        {"course": course_id, "words": words, "limit": limit},
+        {
+            "course": course_id,
+            "words": words,
+            "limit": limit,
+            "kinds": [k.value for k in kinds or ()],
+        },
     )
     return {chunk_id: float(score) for chunk_id, score in rows}
 
@@ -163,6 +182,7 @@ def search_hybrid(
     limit: int = 5,
     alpha: float | None = None,
     include_hidden: bool = False,
+    kinds: Kinds = None,
 ) -> HybridResult:
     """Merge meaning and keyword search by score:
 
@@ -175,10 +195,17 @@ def search_hybrid(
     alpha = HYBRID_ALPHA if alpha is None else alpha
     by_meaning = {
         h.chunk.id: h
-        for h in search_chunks(db, course_id, vector, limit=_POOL, include_hidden=include_hidden)
+        for h in search_chunks(
+            db, course_id, vector, limit=_POOL, include_hidden=include_hidden, kinds=kinds
+        )
     }
     by_keyword = search_keywords(
-        db, course_id, extract_keywords(question), limit=_POOL, include_hidden=include_hidden
+        db,
+        course_id,
+        extract_keywords(question),
+        limit=_POOL,
+        include_hidden=include_hidden,
+        kinds=kinds,
     )
 
     # Passages found only by keyword still need their meaning similarity.

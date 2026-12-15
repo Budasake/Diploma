@@ -16,10 +16,10 @@ would be worse than one more LLM call.
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
-from app.ai.retrieval import embed_query
+from app.ai.retrieval import Kinds, embed_query
 from app.core.config import get_settings
 from app.learning.quiz import approved_questions_query
 from app.models import GlossaryTerm, Material, ReviewStatus, Summary
@@ -80,15 +80,22 @@ def _clean(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def answer_from_approved(db: Session, course_id: int, question: str) -> PrecomputedAnswer | None:
+def answer_from_approved(
+    db: Session, course_id: int, question: str, kinds: Kinds = None
+) -> PrecomputedAnswer | None:
+    """`kinds` = the chat category: summaries and terms come only from those files."""
     question = _clean(question)
     if not question:
         return None
     if _SUMMARY.search(question):
-        return _summary_answer(db, course_id, question)
+        return _summary_answer(db, course_id, question, kinds)
     if _QUIZ.search(question) and not _QUIZ_FILLER.sub(" ", question).strip():
         return _quiz_answer(db, course_id)
-    return _term_answer(db, course_id, question)
+    return _term_answer(db, course_id, question, kinds)
+
+
+def _of_kinds(kinds: Kinds):
+    return Material.kind.in_(kinds) if kinds else true()
 
 
 def _quiz_answer(db: Session, course_id: int) -> PrecomputedAnswer | None:
@@ -106,13 +113,16 @@ def _quiz_answer(db: Session, course_id: int) -> PrecomputedAnswer | None:
     )
 
 
-def _summary_answer(db: Session, course_id: int, question: str) -> PrecomputedAnswer | None:
+def _summary_answer(
+    db: Session, course_id: int, question: str, kinds: Kinds = None
+) -> PrecomputedAnswer | None:
     rows = db.execute(
         select(Summary, Material.filename)
         .join(Material, Material.id == Summary.material_id)
         .where(
             Material.course_id == course_id,
             Material.visible(),
+            _of_kinds(kinds),
             Summary.review_status == ReviewStatus.approved,
         )
         .order_by(Material.id)
@@ -176,7 +186,9 @@ def _term_keys(term: str) -> set[str]:
     return {_clean(k) for k in keys if k.strip()}
 
 
-def _term_answer(db: Session, course_id: int, question: str) -> PrecomputedAnswer | None:
+def _term_answer(
+    db: Session, course_id: int, question: str, kinds: Kinds = None
+) -> PrecomputedAnswer | None:
     asked = _extract_term(question)
     if asked is None:
         return None
@@ -186,6 +198,7 @@ def _term_answer(db: Session, course_id: int, question: str) -> PrecomputedAnswe
         .where(
             Material.course_id == course_id,
             Material.visible(),
+            _of_kinds(kinds),
             GlossaryTerm.review_status == ReviewStatus.approved,
         )
     )

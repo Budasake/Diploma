@@ -67,6 +67,7 @@ backend/app/
                         setting.py (SystemSetting key → JSON value), calendar.py (CourseEvent, EventKind),
                         organization.py (Organization, OrganizationKind; User.organization_id)
                         lab.py (LabAssignment with kind WorkKind lab|assignment, open_at()/is_open()/open_filter(), LabSubmission,
+                        LabSubmissionFile (1–3 files per hand-in, MAX_SUBMISSION_FILES),
                         SubmissionStatus); MaterialKind (book|lecture|lab|assignment) + Material.week, Course.starts_on
                         — import new models in models/__init__.py
   schemas/              Pydantic request/response models (auth.py, course.py, material.py, faq.py incl. search, chat.py)
@@ -81,6 +82,9 @@ backend/app/
   api/faq.py            /courses/{id}/faq: list (students too), create/patch/delete, delete all, POST /import (DOCX)
   api/search.py         GET /courses/{id}/search?q= (teacher test search: FAQ + chunks with similarity)
   api/chat.py           POST /courses/{id}/chat → SSE stream (meta, route, delta…, done; heartbeat comments);
+                        body `scope` book|lecture|lab saved on the new Conversation (a chat keeps its category; None = all files):
+                        1b, cache, search use only those kinds; the FAQ answers only in «Ном» (book) or with no scope;
+                        GET chat/starters (empty-chat examples per category: FAQ / approved lecture content / lab files);
                         conversations list/detail/delete (own only)
   api/drafts.py         M4: POST materials/{mid}/drafts (202 job), GET drafts, PATCH summaries|glossary|quiz/{id}
                         (edit, approve/reject), POST …/drafts/approve-all, GET /study (students: approved only)
@@ -90,14 +94,15 @@ backend/app/
                         POST flashcards/{term_id}/review, GET progress (own), GET progress/students (teacher)
   learning/             quiz.py (build_quiz, grade — server-side, practice_question for chat), flashcards.py (Leitner boxes, due_cards → also per-box counts)
   api/calendar.py       /courses/{id}/events CRUD (teacher), GET /calendar?start&end&course_id (events + unlocks + lab deadlines + reviews)
-  api/labs.py           M6g: /courses/{id}/labs?kind=lab|assignment (Лаборатори + Бие даалт), PATCH (deadline, points), POST /{lab}/submission (student hand-in, replaces until graded),
-                        GET /{lab}/submissions (teacher roster), …/{sid}/file, POST …/{sid}/review (re-run AI),
+  api/labs.py           M6g: /courses/{id}/labs?kind=lab|assignment (Лаборатори + Бие даалт), PATCH (deadline, points), POST /{lab}/submission (student hand-in: field `files`, 1–3 PDF/DOCX/code files, replaces until graded),
+                        GET /{lab}/submissions (teacher roster), …/{sid}/files/{fid} (code shown as text/plain + nosniff), POST …/{sid}/review (re-run AI),
                         PATCH …/{sid} (grade, return_to_student), POST …/{sid}/reopen
   ai/lab_review.py      background Gemini review of a hand-in (JSON schema, parse_review clamps score) — teacher-only
   core/work.py          sync_work(material) / release_work(material): a lab / assignment file becomes graded work
                         (opens with the file, opens_at NULL; due_at NULL = no deadline) — call on upload, kind/week change, delete
   core/semester.py      week_start(starts_on, week) (Ulaanbaatar midnight), current_week(); SEMESTER_WEEKS = 16
-  core/uploads.py       stage_upload(): stream + size/magic checks to <name>.part (materials and lab hand-ins)
+  core/uploads.py       stage_upload(): stream + size/magic checks to <name>.part (materials and lab hand-ins);
+                        allow_code=True (hand-ins) also takes CODE_TYPES as UTF-8 text without NUL bytes
   api/analytics.py      M6: GET /courses/{id}/analytics?days=&students_only= (teacher)
   api/admin.py          M6: /admin/users (list ?organization_id, create, patch role/active/organization), /admin/organizations CRUD, /admin/usage, /admin/settings (admin only)
   analytics/stats.py    load_pairs (question ↔ answer), summarize, per_day, top_questions, not_found_questions, faq_hits
@@ -131,7 +136,9 @@ backend/alembic/versions/   001 pgvector, 002 users, 003 courses+enrollments, 00
                             013 (99f98535d8bd) generation_jobs.stats,
                             014 (df32a9e5c8b2) materials.kind/week, courses.starts_on, lab_assignments + lab_submissions,
                             015 (cdff6c518f16) materials.ocr_pages,
-                            016 (b8873799ea4e) material_kind 'assignment', lab_assignments.kind, opens_at / due_at nullable
+                            016 (b8873799ea4e) material_kind 'assignment', lab_assignments.kind, opens_at / due_at nullable,
+                            017 (5e1d7c3a9b20) lab_submission_files (hand-in files moved out of lab_submissions),
+                            018 (0e4e2ef38f4b) conversations.scope (chat category)
 backend/tests/              conftest.py (diploma_test DB, temp UPLOAD_DIR, fake embeddings unless @pytest.mark.real_embeddings,
                             fixtures make_user/teacher/other_teacher/student/admin, login_as; fake embeddings are hash-based), sample_files.py (make_pdf/make_docx),
                             test_health/auth/courses/materials/ingest/faq/chat/hybrid_search/llm/drafts/learning/admin/publishing/calendar/labs/material_weeks/ocr/work_from_files.py
@@ -145,7 +152,7 @@ web/src/
                             …/quiz, …/flashcards, …/progress; student|teacher/courses/[id]/labs and …/assignments (+ teacher …/[labId]);
                             teacher/courses/[id]/analytics; student|teacher/calendar; admin, admin/users|usage|settings|organizations
   components/dashboard/     DashboardShell (top bar + logout)
-  components/courses/       CourseCard, CreateCourseForm, JoinCodeCard, JoinCourseForm, StudentsTable, DeleteCourseButton
+  components/courses/       CourseCard, CreateCourseForm, JoinCourseForm, StudentsTable, DeleteCourseButton
   components/materials/     MaterialsManager (teacher: drag-drop, XHR upload progress, polls while processing),
                             (book / week 1–16 groups, type + week per file, «7 хоногоор товлох»),
                             StudentMaterialList (Ном / weeks / Бусад), MaterialStatusBadge, MaterialViewer (PDF at ?page=N + teacher text panel)
@@ -162,7 +169,7 @@ web/src/
   components/labs/          WorkPages (page bodies shared by labs + assignments), TeacherLabList (upload task file → work, publish,
                             optional settings via LabForm), LabReview (roster + AI review + grade; polls while AI runs), StudentLabs
   components/calendar/     CalendarView (month grid, agenda, legend, ?month=&course=), EventForm
-  components/dashboard/NavLinks.tsx  top-bar «Хичээлүүд / Хуанли»; components/materials/VisibilityBadge.tsx
+  components/dashboard/NavLinks.tsx  top-bar «Хичээлүүд / Хуанли»
   components/admin/OrganizationsManager.tsx  admin organization list (add, rename, hide, delete if empty)
   components/admin/         UsersManager, UsageView, SettingsForm
   components/courses/CourseTabs.tsx  course header + tab bar on every course page (student / teacher tab sets)

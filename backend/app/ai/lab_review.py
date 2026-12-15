@@ -2,7 +2,7 @@
 AI check of a student's lab work (runs in the background after a hand-in).
 
 The AI reads the lab task (the teacher's instructions + the lab instructions file)
-and the student's file, and writes a review for the TEACHER: a suggested score,
+and the student's files (a PDF / DOCX report and / or source code), and writes a review for the TEACHER: a suggested score,
 a short summary, what is good, what is wrong or missing, and suggestions. The
 student never sees it; the teacher decides the real grade and feedback.
 
@@ -19,6 +19,7 @@ from app.ai.llm import generate_json
 from app.core.db import SessionLocal
 from app.core.storage import get_storage
 from app.core.system_settings import llm_limit_reached
+from app.core.uploads import is_code
 from app.ingest.parse import parse_file
 from app.ingest.pipeline import read_pages
 from app.models import LabSubmission, MaterialStatus, SubmissionStatus
@@ -26,7 +27,7 @@ from app.schemas.lab import AiReview
 
 log = logging.getLogger(__name__)
 
-MAX_WORK_CHARS = 40_000  # the student's file (longer work is cut)
+MAX_WORK_CHARS = 40_000  # all of the student's files together (longer work is cut)
 MAX_TASK_CHARS = 20_000  # the lab task
 _LIST_ITEMS = 6
 
@@ -43,7 +44,7 @@ PROMPT = """ДААЛГАВАР: «{title}» (дээд оноо {max_score})
 {task}
 
 ---
-ОЮУТНЫ АЖИЛ: «{filename}»{late}
+ОЮУТНЫ АЖИЛ ({files}){late}
 {note}
 <<<ОЮУТНЫ_АЖИЛ_ЭХЛЭЛ>>>
 {work}
@@ -80,6 +81,22 @@ def _text(pages) -> str:
 
 def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "\n…(дараагийн хэсгийг тасалсан)"
+
+
+def submission_text(sub) -> str:
+    """The text of every handed-in file, each under its file name. Code is kept as it is."""
+    parts = []
+    storage = get_storage()
+    for item in sub.files:
+        with storage.local_copy(item.stored_name) as path:
+            if is_code(item.file_type):
+                text = path.read_text(encoding="utf-8", errors="replace")
+                body = f"```{item.file_type}\n{text}\n```" if text.strip() else ""
+            else:
+                body = _text(parse_file(path, item.file_type))
+        if body.strip():
+            parts.append(f"=== Файл: {item.filename} ===\n{body}")
+    return "\n\n".join(parts)
 
 
 def lab_task_text(assignment) -> str:
@@ -132,18 +149,17 @@ def review_submission(submission_id: int) -> None:
         try:
             if llm_limit_reached(db):
                 raise RuntimeError("llm_limit")
-            with get_storage().local_copy(sub.stored_name) as path:
-                work = _text(parse_file(path, sub.file_type))
+            work = submission_text(sub)
             if not work.strip() and not (sub.note or "").strip():
                 raise RuntimeError("no_text")
             prompt = PROMPT.format(
                 title=assignment.title,
                 max_score=assignment.max_score,
                 task=lab_task_text(assignment),
-                filename=sub.filename,
+                files=", ".join(f"«{f.filename}»" for f in sub.files),
                 late=" (хугацаа хэтэрсэн)" if sub.is_late else "",
                 note=f"Оюутны тайлбар: {sub.note}" if sub.note else "",
-                work=_cut(work, MAX_WORK_CHARS) or "(файлаас текст олдсонгүй)",
+                work=_cut(work, MAX_WORK_CHARS) or "(файлуудаас текст олдсонгүй)",
             )
             result = generate_json(
                 SYSTEM.format(max_score=assignment.max_score), prompt, schema=SCHEMA

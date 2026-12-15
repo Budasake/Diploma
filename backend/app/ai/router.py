@@ -26,14 +26,18 @@ from sqlalchemy.orm import Session
 from app.ai.llm import ChatTurn
 from app.ai.precomputed import answer_from_approved
 from app.ai.prompt import Source, build_question_turn, system_prompt
-from app.ai.retrieval import HybridResult, embed_query, search_faq, search_hybrid
+from app.ai.retrieval import HybridResult, Kinds, embed_query, search_faq, search_hybrid
 from app.ai.rules import match_rule
 from app.core.config import get_settings
-from app.models import CachedAnswer, Course, Material, Route
+from app.models import CachedAnswer, Course, Material, MaterialKind, Route
 
 NOT_FOUND_REPLY = (
     "Уучлаарай, энэ асуултын хариулт энэ хичээлийн материалд олдсонгүй. "
     "Асуултаа өөрөөр томъёолж үзэх эсвэл багшаасаа асуугаарай."
+)
+# Added when the student searched one category only (book / lecture / lab).
+NOT_FOUND_IN_CATEGORY = (
+    " Эсвэл зүүн талаас өөр ангилал (Ном, Лекц, Лаборатори) сонгоод дахин асуугаарай."
 )
 
 # Words that usually point back to the previous message ("explain *that* more").
@@ -69,14 +73,16 @@ class LLMPlan:
     cacheable: bool
 
 
-def materials_version(db: Session, course_id: int) -> str:
+def materials_version(db: Session, course_id: int, kinds: Kinds = None) -> str:
     """Fingerprint of the course's visible files. Changes when any file is added,
     replaced, removed, published or hidden — then old cached answers no longer match
-    (so a hidden file can never come back through the cache)."""
+    (so a hidden file can never come back through the cache). With `kinds` (the chat
+    category) only those files count, so a category never reuses another one's answers."""
+    where = [Material.course_id == course_id, Material.visible()]
+    if kinds:
+        where.append(Material.kind.in_(kinds))
     rows = db.execute(
-        select(Material.id, Material.content_hash)
-        .where(Material.course_id == course_id, Material.visible())
-        .order_by(Material.id)
+        select(Material.id, Material.content_hash).where(*where).order_by(Material.id)
     ).all()
     return hashlib.sha256(",".join(f"{i}:{h}" for i, h in rows).encode()).hexdigest()
 
@@ -122,8 +128,15 @@ def is_follow_up(question: str, history: list[ChatTurn]) -> bool:
 
 
 def route_question(
-    db: Session, course: Course, question: str, history: list[ChatTurn]
+    db: Session,
+    course: Course,
+    question: str,
+    history: list[ChatTurn],
+    kinds: Kinds = None,
 ) -> RoutedAnswer | LLMPlan:
+    """`kinds` = the chat category the student picked (book / lecture / lab): approved
+    content (1b), the cache and the search (3–5) use only those files; the teacher's
+    FAQ (2) answers in the «Ном» category (and when no category is given)."""
     settings = get_settings()
 
     # 1. Rules: small talk.
@@ -131,7 +144,7 @@ def route_question(
         return RoutedAnswer(Route.rule, reply)
 
     # 1b. Content the teacher approved: «3-р лекцийн хураангуй», «X гэж юу вэ?».
-    if (ready := answer_from_approved(db, course.id, question)) is not None:
+    if (ready := answer_from_approved(db, course.id, question, kinds)) is not None:
         return RoutedAnswer(Route.precomputed, ready.text, ready.citations, score=ready.score)
 
     vector = embed_query(question)
@@ -141,13 +154,15 @@ def route_question(
     # «Дэлгэрэнгүй тайлбарлана уу» → «Пролог гэж юу вэ?» at 0.76.)
     follow_up = is_follow_up(question, history)
 
-    # 2. Teacher FAQ.
+    # 2. Teacher FAQ — course rules, grading, dates: part of the «Ном» category (the
+    # course book and syllabus); lecture and lab chats skip it.
     # Numbers must match: «3-р долоо хоног» and «4-р долоо хоног» look almost the same
     # to the embedding model, but they are different questions. So must the kind:
     # «X ба Y-ийн ялгаа» is not answered by «X гэж юу вэ?».
+    use_faq = not kinds or MaterialKind.book in kinds
     faq = (
         []
-        if follow_up
+        if follow_up or not use_faq
         else [
             hit
             for hit in search_faq(db, course.id, vector, limit=5)
@@ -171,7 +186,7 @@ def route_question(
         return RoutedAnswer(Route.faq, text, faq_item_id=best.item.id, score=best.similarity)
 
     # 3. Semantic answer cache (same course, same version of the materials).
-    version = materials_version(db, course.id)
+    version = materials_version(db, course.id, kinds)
     if not follow_up:
         distance = CachedAnswer.embedding.cosine_distance(vector)
         row = db.execute(
@@ -200,13 +215,16 @@ def route_question(
     search_text = f"{previous} {question}" if follow_up and previous else question
     search_vector = embed_query(search_text) if search_text != question else vector
     # Hybrid = meaning + keywords (M3b): finds exact terms and slide titles too.
-    found = search_hybrid(db, course.id, search_text, search_vector, limit=settings.retrieval_top_k)
+    found = search_hybrid(
+        db, course.id, search_text, search_vector, limit=settings.retrieval_top_k, kinds=kinds
+    )
     hits = found.hits
     # The gate looks at *meaning* only (best of all candidates): a shared word alone
     # (e.g. «Монгол») must not make an off-topic question look answerable.
     best_score = found.best_similarity
     if not passes_gate(found):
-        return RoutedAnswer(Route.not_found, NOT_FOUND_REPLY, score=best_score or None)
+        reply = NOT_FOUND_REPLY + (NOT_FOUND_IN_CATEGORY if kinds else "")
+        return RoutedAnswer(Route.not_found, reply, score=best_score or None)
 
     # 5. LLM with the relevant passages only.
     # Keep passages that are close in meaning OR contain the question's keywords.

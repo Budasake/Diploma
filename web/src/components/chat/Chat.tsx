@@ -1,16 +1,55 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { CornerDownRight, GraduationCap, ExternalLink, LoaderCircle, MessageSquarePlus, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
+import { BookOpen, CornerDownRight, FlaskConical, GraduationCap, ExternalLink, LoaderCircle, MessageSquare, MessageSquarePlus, Presentation, SendHorizontal, Sparkles, Trash2, X } from "lucide-react";
 import MessageBubble from "@/components/chat/MessageBubble";
 import PracticeCard from "@/components/chat/PracticeCard";
 import FormAlert from "@/components/auth/FormAlert";
 import { NETWORK_ERROR, errorMessageFrom } from "@/lib/api-errors";
-import type { ChatMessage, Citation, Conversation, ConversationDetail, PracticeQuestion, Route } from "@/lib/types";
+import type { ChatMessage, ChatScope, ChatStarters, Citation, Conversation, ConversationDetail, PracticeQuestion, Route } from "@/lib/types";
 
-const EXAMPLES = ["Энэ хичээл юуг судалдаг вэ?", "Ирц хэдэн оноотой вэ?", "Хийсвэр машин гэж юу вэ?"];
 
 type Draft = { content: string; route: Route | null };
+
+// Chat categories: which files the answer is searched in (the FAQ belongs to «Ном»).
+// A conversation stays in the category it started in; picking another opens a new chat.
+type Scope = ChatScope;
+const SCOPES: { value: Scope; label: string; hint: string; icon: typeof BookOpen }[] = [
+  { value: "book", label: "Ном", hint: "Хичээлийн ном, хөтөлбөрөөс", icon: BookOpen },
+  { value: "lecture", label: "Лекц", hint: "Лекцийн материалаас", icon: Presentation },
+  { value: "lab", label: "Лаборатори", hint: "Лаборатори, бие даалтаас", icon: FlaskConical },
+];
+
+function ScopeIcon({ scope }: { scope: Scope | null }) {
+  const Icon = SCOPES.find((x) => x.value === scope)?.icon ?? MessageSquare;
+  return <Icon className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />;
+}
+
+function ScopePicker({ scope, onChange, compact = false }: { scope: Scope; onChange: (s: Scope) => void; compact?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="Хаанаас асуух вэ" className={compact ? "flex gap-1.5" : "space-y-1"}>
+      {SCOPES.map(({ value, label, hint, icon: Icon }) => {
+        const active = value === scope;
+        return (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(value)}
+            title={hint}
+            className={`flex cursor-pointer items-center gap-2 rounded-xl text-sm transition-colors ${
+              compact ? "px-2.5 py-1.5" : "w-full px-3 py-2"
+            } ${active ? "bg-primary text-white" : "text-muted hover:bg-surface-2 hover:text-foreground"}`}
+          >
+            <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className={compact ? "" : "flex-1 text-left"}>{label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /**
  * The course chat. Sends the question to POST /api/courses/{id}/chat and reads the
@@ -35,6 +74,8 @@ export default function Chat({
   const [messages, setMessages] = useState<ChatMessage[]>(initial?.messages ?? []);
   const [draft, setDraft] = useState<Draft | null>(null); // the answer being streamed
   const [input, setInput] = useState("");
+  const [scope, setScope] = useState<Scope>(initial?.scope ?? "book"); // a new chat starts with the course book
+  const [starters, setStarters] = useState<ChatStarters | null>(null); // example questions per category
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState<Citation | null>(null); // PDF page open beside the chat
   // Follow-up questions under the newest answer (built by the backend from approved content).
@@ -46,6 +87,20 @@ export default function Chat({
   const shownPractice = useRef<Set<number>>(new Set()); // questions already opened in this conversation
   const bottomRef = useRef<HTMLDivElement>(null);
   const busy = draft !== null;
+
+  useEffect(() => {
+    fetch(`/api/courses/${courseId}/chat/starters`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: ChatStarters | null) => setStarters(data))
+      .catch(() => setStarters(null));
+  }, [courseId]);
+
+  // Another category = another chat: the current one stays in the history list.
+  function changeScope(next: Scope) {
+    if (next === scope || busy) return;
+    setScope(next);
+    if (conversationId !== null || messages.length > 0) newConversation();
+  }
 
   // Keep the newest message in view.
   useEffect(() => {
@@ -63,6 +118,7 @@ export default function Chat({
     const detail = (await res.json()) as ConversationDetail;
     setConversationId(detail.id);
     setMessages(detail.messages);
+    if (detail.scope) setScope(detail.scope);
     setSuggestions([]);
     setPractice(null);
     shownPractice.current = new Set();
@@ -105,7 +161,7 @@ export default function Chat({
       const res = await fetch(`/api/courses/${courseId}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question, conversation_id: conversationId }),
+        body: JSON.stringify({ message: question, conversation_id: conversationId, scope }),
       });
       if (!res.ok || !res.body) {
         setError(await errorMessageFrom(res));
@@ -132,7 +188,7 @@ export default function Chat({
             setConversationId(data.conversation_id);
             openConversation(data.conversation_id);
             setConversations((list) => [
-              { id: data.conversation_id, title: question.slice(0, 120), created_at: "", updated_at: "" },
+              { id: data.conversation_id, title: question.slice(0, 120), scope, created_at: "", updated_at: "" },
               ...list,
             ]);
           } else if (event === "route") {
@@ -174,6 +230,9 @@ export default function Chat({
     <div className={`grid gap-6 lg:grid-cols-[15rem_1fr] ${source ? "xl:grid-cols-[15rem_minmax(0,1fr)_26rem]" : ""}`}>
       {/* Conversation list */}
       <aside className="hidden min-w-0 lg:block">
+        <p className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted">Хаанаас асуух вэ</p>
+        <ScopePicker scope={scope} onChange={changeScope} />
+        <p className="mb-1.5 mt-5 px-1 text-xs font-semibold uppercase tracking-wide text-muted">Ярианы түүх</p>
         <button
           type="button"
           onClick={newConversation}
@@ -187,11 +246,13 @@ export default function Chat({
               <button
                 type="button"
                 onClick={() => load(c.id)}
-                className={`min-w-0 flex-1 truncate rounded-lg px-3 py-2 text-left text-sm ${
+                title={SCOPES.find((x) => x.value === c.scope)?.label}
+                className={`flex min-w-0 flex-1 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${
                   c.id === conversationId ? "bg-surface-2 text-foreground" : "text-muted hover:bg-surface-2/60"
                 }`}
               >
-                {c.title}
+                <ScopeIcon scope={c.scope} />
+                <span className="min-w-0 flex-1 truncate">{c.title}</span>
               </button>
               <button
                 type="button"
@@ -209,10 +270,16 @@ export default function Chat({
       {/* Messages + input */}
       {/* Inline height: Tailwind did not generate arbitrary vh classes here (see CLAUDE.md). */}
       <section style={{ height: "calc(100dvh - 17rem)", minHeight: "28rem" }} className="glass flex min-w-0 flex-col rounded-2xl">
-        <div className="flex items-center justify-between border-b border-border px-4 py-2.5 lg:hidden">
-          <span className="text-sm text-muted">{conversationId ? "Яриа" : "Шинэ яриа"}</span>
-          <button type="button" onClick={newConversation} className="flex items-center gap-1.5 text-sm text-muted hover:text-foreground">
-            <MessageSquarePlus className="h-4 w-4" /> Шинэ
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 lg:hidden">
+          <ScopePicker scope={scope} onChange={changeScope} compact />
+          <button
+            type="button"
+            onClick={newConversation}
+            aria-label="Шинэ яриа"
+            title="Шинэ яриа"
+            className="shrink-0 rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-foreground"
+          >
+            <MessageSquarePlus className="h-4 w-4" />
           </button>
         </div>
 
@@ -222,12 +289,12 @@ export default function Chat({
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-white">
                 <Sparkles className="h-6 w-6" />
               </span>
-              <p className="mt-4 font-medium">Хичээлийн материалаас асуугаарай</p>
+              <p className="mt-4 font-medium">{SCOPES.find((x) => x.value === scope)?.hint} асуугаарай</p>
               <p className="mt-1 max-w-sm text-sm text-muted">
                 Хариулт бүр хаанаас авсныг (файл, хуудас) харуулна. Материалд байхгүй зүйлийг зохиохгүй.
               </p>
               <div className="mt-5 flex flex-wrap justify-center gap-2">
-                {EXAMPLES.map((q) => (
+                {(starters?.[scope] ?? []).map((q) => (
                   <button
                     key={q}
                     type="button"

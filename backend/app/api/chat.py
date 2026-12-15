@@ -30,7 +30,7 @@ from sqlalchemy import func, select
 from app.ai.llm import ChatTurn, LLMError, stream_chat
 from app.ai.prompt import extract_citations, says_not_found, strip_invalid_markers
 from app.ai.router import LLMPlan, RoutedAnswer, route_question
-from app.ai.suggestions import follow_ups
+from app.ai.suggestions import follow_ups, starters
 from app.api.courses import get_visible_course
 from app.api.deps import CurrentUser, DbSession
 from app.core.db import SessionLocal
@@ -40,12 +40,19 @@ from app.models import (
     CachedAnswer,
     Conversation,
     Course,
+    MaterialKind,
     Message,
     MessageRole,
     Route,
     User,
 )
-from app.schemas.chat import ChatRequest, ConversationDetail, ConversationOut, MessageOut
+from app.schemas.chat import (
+    ChatRequest,
+    ChatStarters,
+    ConversationDetail,
+    ConversationOut,
+    MessageOut,
+)
 from app.schemas.learning import PracticeQuestionOut
 
 log = logging.getLogger(__name__)
@@ -82,6 +89,14 @@ def _get_conversation(db: DbSession, course: Course, conversation_id: int, user:
     return conversation
 
 
+# Chat categories → material types searched. Labs include assignments (бие даалт).
+SCOPE_KINDS: dict[str, tuple[MaterialKind, ...]] = {
+    "book": (MaterialKind.book,),
+    "lecture": (MaterialKind.lecture,),
+    "lab": (MaterialKind.lab, MaterialKind.assignment),
+}
+
+
 @router.post("/chat")
 def chat(course_id: int, data: ChatRequest, user: CurrentUser, db: DbSession) -> StreamingResponse:
     course = get_visible_course(db, course_id, user)
@@ -91,7 +106,9 @@ def chat(course_id: int, data: ChatRequest, user: CurrentUser, db: DbSession) ->
     if data.conversation_id is not None:
         conversation = _get_conversation(db, course, data.conversation_id, user)
     else:
-        conversation = Conversation(course_id=course.id, user_id=user.id, title=data.message[:120])
+        conversation = Conversation(
+            course_id=course.id, user_id=user.id, title=data.message[:120], scope=data.scope
+        )
         db.add(conversation)
         db.flush()
 
@@ -111,7 +128,11 @@ def chat(course_id: int, data: ChatRequest, user: CurrentUser, db: DbSession) ->
     conversation.updated_at = func.now()
     db.commit()
 
-    stream = _answer_stream(course.id, conversation.id, user_message.id, data.message, history)
+    # A conversation keeps the category it was started in (a new category = a new chat).
+    kinds = SCOPE_KINDS.get(conversation.scope or "")
+    stream = _answer_stream(
+        course.id, conversation.id, user_message.id, data.message, history, kinds
+    )
     return StreamingResponse(
         stream,
         media_type="text/event-stream",
@@ -122,7 +143,12 @@ def chat(course_id: int, data: ChatRequest, user: CurrentUser, db: DbSession) ->
 
 
 def _answer_stream(
-    course_id: int, conversation_id: int, user_message_id: int, question: str, history
+    course_id: int,
+    conversation_id: int,
+    user_message_id: int,
+    question: str,
+    history,
+    kinds: tuple[MaterialKind, ...] | None = None,
 ) -> Iterator[str]:
     """Runs after the response has started, with its own database session."""
     started = time.monotonic()
@@ -134,7 +160,7 @@ def _answer_stream(
         finished = False
         try:
             try:
-                plan = route_question(db, course, question, history)
+                plan = route_question(db, course, question, history, kinds)
             except Exception:
                 log.exception("router failed")
                 plan = RoutedAnswer(Route.error, LLM_FAILED_REPLY)
@@ -169,7 +195,9 @@ def _answer_stream(
             db.refresh(message)
         suggestions, practice = [], None
         if message.route in _SUGGEST_AFTER and message.citations:
-            suggestions = follow_ups(db, course_id, question, message.content, message.citations)
+            suggestions = follow_ups(
+                db, course_id, question, message.content, message.citations, kinds
+            )
             practice = _practice(db, course_id, message.citations)
         yield _sse(
             "done",
@@ -278,6 +306,14 @@ def _run_llm(db, course_id: int, plan: LLMPlan, message: Message) -> Iterator[st
                 citations=message.citations,
             )
         )
+
+
+@router.get("/chat/starters", response_model=ChatStarters)
+def chat_starters(course_id: int, user: CurrentUser, db: DbSession) -> ChatStarters:
+    """Example questions shown in an empty chat, one list per category."""
+    course = get_visible_course(db, course_id, user)
+    lists = {scope: starters(db, course.id, scope, kinds) for scope, kinds in SCOPE_KINDS.items()}
+    return ChatStarters(**lists)
 
 
 # ---------- conversation history ----------

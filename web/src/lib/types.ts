@@ -176,7 +176,10 @@ export type ChatMessage = {
   created_at: string;
 };
 
-export type Conversation = { id: number; title: string; created_at: string; updated_at: string };
+/** Chat category: which files the answer comes from (null = all, e.g. the teacher's test chat). */
+export type ChatScope = "book" | "lecture" | "lab";
+export type Conversation = { id: number; title: string; scope: ChatScope | null; created_at: string; updated_at: string };
+export type ChatStarters = Record<ChatScope, string[]>;
 
 /** «Өөрийгөө шалгах» question under a chat answer (approved quiz item, no correct answer yet). */
 export type PracticeQuestion = {
@@ -432,12 +435,18 @@ export type SubmissionCounts = {
   returned: number;
 };
 
+/** One handed-in file: a PDF / DOCX report or a source-code / text file. */
+export type SubmissionFile = {
+  id: number;
+  filename: string;
+  file_type: string; // extension: pdf, docx, py, cpp …
+  size_bytes: number;
+};
+
 /** A student's own hand-in. Grade only after the teacher returns it; never the AI review. */
 export type MySubmission = {
   id: number;
-  filename: string;
-  file_type: "pdf" | "docx";
-  size_bytes: number;
+  files: SubmissionFile[];
   note: string | null;
   submitted_at: string;
   is_late: boolean;
@@ -493,9 +502,7 @@ export type TeacherSubmission = {
   student_id: number;
   student_name: string;
   student_email: string;
-  filename: string;
-  file_type: "pdf" | "docx";
-  size_bytes: number;
+  files: SubmissionFile[];
   note: string | null;
   submitted_at: string;
   is_late: boolean;
@@ -519,6 +526,18 @@ export type RosterRow = {
 
 export type LabSubmissions = { lab: Lab; rows: RosterRow[] };
 
-export function submissionFileUrl(courseId: number, labId: number, submissionId: number): string {
-  return `/api/courses/${courseId}/labs/${labId}/submissions/${submissionId}/file`;
+export function submissionFileUrl(
+  courseId: number,
+  labId: number,
+  submissionId: number,
+  fileId: number,
+): string {
+  return `/api/courses/${courseId}/labs/${labId}/submissions/${submissionId}/files/${fileId}`;
 }
+
+/** A hand-in is 1–3 files: a PDF / DOCX report and / or source code (same list as the backend). */
+export const MAX_HANDIN_FILES = 3;
+export const CODE_EXTENSIONS = `py ipynb c h cpp cc hpp cs java kt kts scala go rs swift dart js jsx ts tsx mjs php rb pl
+  lua r m sql sh bat ps1 html htm css scss xml json yaml yml toml ini txt md csv
+  asm s hs ml fs ex erl clj lisp scm pas vb`.split(/\s+/);
+export const HANDIN_EXTENSIONS = ["pdf", "docx", ...CODE_EXTENSIONS];
