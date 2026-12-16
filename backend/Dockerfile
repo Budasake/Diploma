@@ -1,5 +1,5 @@
-# FastAPI backend image for a Hugging Face Space (Docker SDK).
-# Secrets (DATABASE_URL, SECRET_KEY, GEMINI_API_KEY, AWS_*) come from the Space settings, never from this file.
+# FastAPI backend image.
+# Secrets (DATABASE_URL, SECRET_KEY, GEMINI_API_KEY, AWS_*) come from the host's environment settings, never from this file.
 FROM python:3.12-slim
 
 # Tesseract + Mongolian data for OCR of scanned PDFs.
@@ -8,7 +8,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
-# Hugging Face runs the container as user 1000.
+# Run the app as a normal user (uid 1000), not as root.
 RUN useradd -m -u 1000 app
 WORKDIR /app
 ENV UV_PROJECT_ENVIRONMENT=/app/.venv UV_COMPILE_BYTECODE=1 PATH="/app/.venv/bin:$PATH"

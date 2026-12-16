@@ -61,20 +61,5 @@ function shortName(name: string): string {
   return name.length > 28 ? `${name.slice(0, 27)}…` : name;
 }
 
-/** Shown while the user is being loaded. */
-export function DashboardSkeleton() {
-  return (
-    <div className="flex min-h-screen flex-col" aria-busy="true">
-      <div className="h-16 border-b border-border" />
-      <div className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-10">
-        <div className="h-8 w-64 animate-pulse rounded-lg bg-surface-2" />
-        <div className="h-4 w-96 max-w-full animate-pulse rounded bg-surface-2" />
-        <div className="grid gap-4 pt-6 md:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-2xl bg-surface" />
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
+/** Shown while the user is being loaded. Page-specific skeletons live in components/skeletons. */
+export { DashboardSkeleton } from "@/components/skeletons/PageSkeletons";

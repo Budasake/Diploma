@@ -4,18 +4,19 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Layers, ListChecks, MessageSquare } from "lucide-react";
 import { EmptyCourses } from "@/components/courses/CourseCard";
 import JoinCourseForm from "@/components/courses/JoinCourseForm";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import type { Conversation, Course, Progress, QuizAttempt } from "@/lib/types";
+import { CourseGridSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Оюутны самбар · AI Сургалтын Туслах" };
 
 export default function StudentPage() {
   // Reading the login cookie happens at request time, so it streams in behind Suspense.
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseGridSkeleton withSidebar />}>
       <StudentDashboard />
     </Suspense>
   );

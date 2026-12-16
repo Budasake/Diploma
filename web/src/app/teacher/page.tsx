@@ -2,16 +2,17 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import CourseCard, { EmptyCourses } from "@/components/courses/CourseCard";
 import CreateCourseForm from "@/components/courses/CreateCourseForm";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course } from "@/lib/types";
+import { CourseGridSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Багшийн самбар · AI Сургалтын Туслах" };
 
 export default function TeacherPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseGridSkeleton />}>
       <TeacherDashboard />
     </Suspense>
   );

@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import DraftReview from "@/components/drafts/DraftReview";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, Drafts, Material } from "@/lib/types";
+import { CourseListSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "AI ноорог · AI Сургалтын Туслах" };
 
 export default function TeacherDraftsPage({ params }: PageProps<"/teacher/courses/[id]/drafts">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseListSkeleton teacher />}>
       <TeacherDrafts params={params} />
     </Suspense>
   );

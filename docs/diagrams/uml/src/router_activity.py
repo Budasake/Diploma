@@ -1,74 +1,97 @@
-"""Draws the answer-router activity figure: a vertical chain of 4 checks, every «Тийм» leads right to an answer.
+"""Activity diagram of the answer router (thesis figure in 3.6), same plain Visual Paradigm look as
+2.7-system-activity: one fill colour, small decision diamonds, guards in [brackets], one merge, one end.
 
 Run:  python3 router_activity.py && ./export.sh 3.8-router-activity
 """
 
-from svgkit import LINE, PALETTE, Svg
+from svgkit import Svg
 
 s = Svg()
-XD, HW, HH = 235, 200, 64          # decision centre x, half width, half height
-XR, RW, RBH = 560, 320, 76          # result box left x, width, height
-XM = XR + RW + 50                   # merge line x
-BLUE = ("#BFE3F7", "#1F5F8B")
+FILL, STROKE, INK = "#86D3F4", "#1B3B57", "#1B1B1B"
+FS = 17
+W, H = 1010, 1190
+X, OX, BUS = 330, 770, 960          # main column, answer column, right-hand bus
 
 
-def diamond(cx, cy, label):
-    pts = [(cx, cy - HH), (cx + HW, cy), (cx, cy + HH), (cx - HW, cy)]
+def act(x, y, label, w=300, h=60):
+    s.rect(x - w / 2, y - h / 2, w, h, FILL, STROKE, r=16, sw=1.8)
+    s.text(x, y, label, FS)
+    return {"t": (x, y - h / 2), "b": (x, y + h / 2), "l": (x - w / 2, y), "r": (x + w / 2, y)}
+
+
+def dec(x, y, w=40, h=40):
+    pts = [(x, y - h / 2), (x + w / 2, y), (x, y + h / 2), (x - w / 2, y)]
     s.add('<polygon points="' + " ".join(f"{a},{b}" for a, b in pts) +
-          f'" fill="{BLUE[0]}" stroke="{BLUE[1]}" stroke-width="1.8"/>')
-    s.text(cx, cy, label, 19)
+          f'" fill="{FILL}" stroke="{STROKE}" stroke-width="1.8"/>')
+    return {"t": pts[0], "r": pts[1], "b": pts[2], "l": pts[3]}
 
 
-def result(cy, label, colour):
-    fill, stroke, _ = PALETTE[colour]
-    s.rect(XR, cy - RBH / 2, RW, RBH, fill, stroke, r=12, sw=1.8)
-    s.text(XR + RW / 2, cy, label, 19)
-    s.line((XR + RW, cy), (XM, cy))
+def label(x, y, t, anchor="middle", size=15):
+    s.text(x, y, t, size, anchor=anchor, color=INK)
 
 
-# start → question
-y = 34
-s.add(f'<circle cx="{XD}" cy="{y}" r="13" fill="#111"/>')
-qy = 115
-s.arrow((XD, y + 13), (XD, qy - 30))
-s.rect(XD - 130, qy - 30, 260, 60, BLUE[0], BLUE[1], r=12)
-s.text(XD, qy, "Оюутны асуулт", 20, "bold")
+def arr(*pts):
+    s.arrow(*pts, color=INK, sw=1.6, filled=False)
 
+
+def line(*pts):
+    s.line(*pts, color=INK, sw=1.6)
+
+
+# frame with the «act» tab
+s.rect(8, 8, W - 16, H - 16, "none", "#555", r=0, sw=1.4)
+s.add('<polygon points="8,8 330,8 330,30 318,42 8,42" fill="#fff" stroke="#555" stroke-width="1.4"/>')
+s.text(18, 25, "act", 16, "bold", anchor="start")
+s.text(56, 25, "[Хариулт чиглүүлэгч]", 16, anchor="start")
+
+# start
+s.add(f'<circle cx="{X}" cy="80" r="12" fill="{INK}"/>')
+recv = act(X, 150, "Оюутны асуулт хүлээн авах")
+arr((X, 92), recv["t"])
+
+# decisions with an answer on the right
 steps = [
-    ("Алхам 1: Мэндчилгээ, эсвэл\nбатлагдсан агуулга уу?", "Бэлэн хариулт", "green"),
-    ("Алхам 2: FAQ-д төстэй\nасуулт бий юу?", "Багшийн FAQ хариулт", "green"),
-    ("Алхам 3: Кэшэд төстэй\nасуулт бий юу?", "Хадгалсан хариулт", "green"),
-    ("Алхам 4: Материалд\nхамааралтай юу?", "Алхам 5: Gemini хариулна\n(ишлэлтэй, кэшэд хадгална)", "purple"),
+    (250, "[мэндчилгээ, батлагдсан агуулга]", "Бэлэн хариулт өгөх", None),
+    (430, "[FAQ-тай төстэй ≥ 0.75]", "Багшийн FAQ хариулт өгөх", "Асуултын вектор тооцох"),
+    (580, "[кэштэй төстэй ≥ 0.92]", "Хадгалсан хариулт өгөх", None),
+    (760, "[материалд хамааралгүй]", "«Материалд олдсонгүй»", "Hybrid хайлт хийх"),
 ]
-prev = qy + 30
-STEP = 175
-for i, (q, ans, colour) in enumerate(steps):
-    cy = 260 + i * STEP
-    s.arrow((XD, prev), (XD, cy - HH))
-    if i:
-        s.text(XD + 14, cy - HH - 30, "Үгүй", 18, "bold", anchor="start", color="#8A4512")
-    diamond(cx=XD, cy=cy, label=q)
-    s.arrow((XD + HW, cy), (XR, cy))
-    s.text((XD + HW + XR) / 2, cy - 16, "Тийм", 18, "bold", color="#22663A")
-    result(cy, ans, colour)
-    prev = cy + HH
+prev = recv["b"]
+for y, guard, answer, before in steps:
+    if before:
+        a = act(X, y - 85, before)
+        arr(prev, a["t"])
+        if prev != recv["b"]:
+            label(X + 12, (prev[1] + a["t"][1]) / 2 + 5, "[үгүй]", anchor="start")
+        prev = a["b"]
+    d = dec(X, y)
+    arr(prev, d["t"])
+    if prev[1] < y - 60 and not before and prev != recv["b"]:
+        label(X + 12, (prev[1] + d["t"][1]) / 2 + 5, "[үгүй]", anchor="start")
+    o = act(OX, y, answer, w=280)
+    arr(d["r"], o["l"])
+    label((d["r"][0] + o["l"][0]) / 2, y - 10, guard)
+    line(o["r"], (BUS, y))
+    prev = d["b"]
 
-# last «Үгүй» → not found
-ny = prev + 110
-s.arrow((XD, prev), (XD, ny - RBH / 2))
-s.text(XD + 14, prev + 32, "Үгүй", 18, "bold", anchor="start", color="#8A4512")
-fill, stroke, _ = PALETTE["orange"]
-s.rect(XD - 170, ny - RBH / 2, 340, RBH, fill, stroke, r=12, sw=1.8)
-s.text(XD, ny, "«Материалд олдсонгүй»\nгэж хариулна", 19)
-s.line((XD + 170, ny), (XM, ny))
+# the only step that calls the AI
+gem = act(X, 875, "Gemini-ээр хариулт үүсгэх")
+arr(prev, gem["t"])
+label(X + 12, (prev[1] + gem["t"][1]) / 2 + 5, "[хамааралтай]", anchor="start")
+cite = act(X, 975, "Ишлэл үүсгэж, кэшэд хадгалах")
+arr(gem["b"], cite["t"])
 
-# merge line → end
-first = 260
-end = ny + 85
-s.line((XM, first), (XM, end - 24))
-s.head(XM, end - 20, "d")
-s.add(f'<circle cx="{XM}" cy="{end}" r="17" fill="none" stroke="#111" stroke-width="2.2"/>')
-s.add(f'<circle cx="{XM}" cy="{end}" r="11" fill="#111"/>')
-s.text(XM - 28, end, "Хариултыг\nхэрэглэгчид илгээх", 17, anchor="end", color="#333")
+# merge, send, end
+m = dec(X, 1065)
+arr(cite["b"], m["t"])
+line((BUS, steps[0][0]), (BUS, 1065))
+arr((BUS, 1065), m["r"])
+send = act(OX, 1130, "Хариултыг илгээх", w=280, h=50)
+line(m["b"], (X, 1130))
+arr((X, 1130), send["l"])
+ex = send["r"][0] + 50
+arr(send["r"], (ex - 13, 1130))
+s.add(f'<circle cx="{ex}" cy="1130" r="13" fill="#fff" stroke="{INK}" stroke-width="2"/>')
+s.add(f'<circle cx="{ex}" cy="1130" r="7.5" fill="{INK}"/>')
 
-s.save("3.8-router-activity", XM + 40, end + 50)
+s.save("3.8-router-activity", W, H)

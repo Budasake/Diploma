@@ -4,13 +4,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Search } from "lucide-react";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, {
-  DashboardSkeleton,
-} from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import MaterialsManager from "@/components/materials/MaterialsManager";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, Material, Topic } from "@/lib/types";
+import { MaterialsSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Материал · AI Сургалтын Туслах" };
 
@@ -18,7 +17,7 @@ export default function TeacherMaterialsPage({
   params,
 }: PageProps<"/teacher/courses/[id]/materials">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<MaterialsSkeleton teacher />}>
       <TeacherMaterials params={params} />
     </Suspense>
   );

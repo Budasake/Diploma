@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import StudyView from "@/components/study/StudyView";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, Study } from "@/lib/types";
+import { CourseListSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Хураангуй · AI Сургалтын Туслах" };
 
 export default function StudentStudyPage({ params }: PageProps<"/student/courses/[id]/study">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseListSkeleton />}>
       <StudentStudy params={params} />
     </Suspense>
   );

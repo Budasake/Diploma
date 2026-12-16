@@ -3,16 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Activity, Building2, ChevronRight, Settings, Users } from "lucide-react";
 import { formatNumber } from "@/components/analytics/charts";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Usage } from "@/lib/types";
+import { AdminSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Админ самбар · AI Сургалтын Туслах" };
 
 export default function AdminPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<AdminSkeleton />}>
       <AdminDashboard />
     </Suspense>
   );

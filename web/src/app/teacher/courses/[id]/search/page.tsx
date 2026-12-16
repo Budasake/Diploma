@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import SearchTester from "@/components/search/SearchTester";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course } from "@/lib/types";
+import { CourseListSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Хайлт турших · AI Сургалтын Туслах" };
 
 export default function TeacherSearchPage({ params }: PageProps<"/teacher/courses/[id]/search">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseListSkeleton teacher />}>
       <TeacherSearch params={params} />
     </Suspense>
   );

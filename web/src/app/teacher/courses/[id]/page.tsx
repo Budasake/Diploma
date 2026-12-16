@@ -6,7 +6,7 @@ import { Check, EyeOff, FileCheck, FileSearch, Sparkles } from "lucide-react";
 import { RouteBreakdown, Stat, formatNumber } from "@/components/analytics/charts";
 import CourseTabs from "@/components/courses/CourseTabs";
 import DeleteCourseButton from "@/components/courses/DeleteCourseButton";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import {
@@ -18,12 +18,13 @@ import {
   type Material,
   type StudentsProgress,
 } from "@/lib/types";
+import { CourseOverviewSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Хичээл · AI Сургалтын Туслах" };
 
 export default function TeacherCoursePage({ params }: PageProps<"/teacher/courses/[id]">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseOverviewSkeleton />}>
       <TeacherCourse params={params} />
     </Suspense>
   );

@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import AnalyticsView from "@/components/analytics/AnalyticsView";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, CourseAnalytics } from "@/lib/types";
+import { AnalyticsSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Асуултын анализ · AI Сургалтын Туслах" };
 
 export default function TeacherAnalyticsPage({ params }: PageProps<"/teacher/courses/[id]/analytics">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<AnalyticsSkeleton />}>
       <TeacherAnalytics params={params} />
     </Suspense>
   );

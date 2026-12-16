@@ -129,13 +129,13 @@ morekeywords={__global__, __device__},  % CUDA specific keywords
 }
 
 % Дэлгэцийн зураг: файл байвал оруулна, байхгүй бол хүрээтэй орон зай үлдээнэ
-\newcommand{\uifig}[3]{%
+\newcommand{\uifig}[4][0.8]{%
 \begin{figure}[H]
 \centering
-\IfFileExists{Figures/ui/#1}{\includegraphics[width=0.92\textwidth]{ui/#1}}%
-{\fbox{\parbox[c][5cm][c]{0.85\textwidth}{\centering [Дэлгэцийн зураг оруулах: Figures/ui/#1]}}}
-\caption{#2}
-\label{#3}
+\IfFileExists{Figures/ui/#2}{\includegraphics[width=#1\textwidth]{ui/#2}}%
+{\fbox{\parbox[c][5cm][c]{0.85\textwidth}{\centering [Дэлгэцийн зураг оруулах: Figures/ui/#2]}}}
+\caption{#3}
+\label{#4}
 \end{figure}}
 % UML зураг
 \newcommand{\umlfig}[4][0.95]{%
@@ -241,7 +241,7 @@ morekeywords={__global__, __device__},  % CUDA specific keywords
 
 % Тезисийн бүлгүүдийг Appendices хавтаснаас бие даасан файл байдлаар оруулах
 
-\include{Appendices/AppendixA}
+%\include{Appendices/AppendixA} % Хавсралт A хассан
 %\include{Appendices/AppendixB}
 %\include{Appendices/AppendixC}
 

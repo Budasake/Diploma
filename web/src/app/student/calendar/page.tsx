@@ -1,15 +1,16 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import CalendarView from "@/components/calendar/CalendarView";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { requireRole } from "@/lib/auth";
+import { CalendarSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Хуанли · AI Сургалтын Туслах" };
 
 /** /student/calendar?month=2026-12&course=3 — events, material unlocks, card reviews. */
 export default function StudentCalendarPage({ searchParams }: PageProps<"/student/calendar">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CalendarSkeleton />}>
       <StudentCalendar searchParams={searchParams} />
     </Suspense>
   );

@@ -2,18 +2,19 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import BackLink from "@/components/courses/BackLink";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import MaterialViewer from "@/components/materials/MaterialViewer";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Material } from "@/lib/types";
+import { ViewerSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Материал · AI Сургалтын Туслах" };
 
 /** /teacher/courses/1/materials/5?page=12 — open a file at a page (citations link here). */
 export default function TeacherMaterialPage({ params, searchParams }: PageProps<"/teacher/courses/[id]/materials/[mid]">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<ViewerSkeleton />}>
       <TeacherMaterial params={params} searchParams={searchParams} />
     </Suspense>
   );

@@ -1,4 +1,4 @@
-"""Draws the deployment figure (UML nodes as 3D boxes): browser → Vercel → Hugging Face Space → Neon, Gemini.
+"""Draws the deployment figure (UML nodes as 3D boxes): browser → Vercel → Docker server → Neon, Gemini.
 
 Run:  python3 deployment.py && ./export.sh 3.10-deployment
 """
@@ -32,7 +32,7 @@ def node(key, col, row, stereo, title, items, colour):
 
 node("pc", 0, 0, "device", "Хэрэглэгч", ["Вэб хөтөч"], "grey")
 node("vercel", 1, 0, "cloud", "Vercel", ["Frontend: Next.js"], "blue")
-node("hf", 2, 0, "Docker", "Hugging Face Space", ["Backend: FastAPI", "Embedding загвар"], "yellow")
+node("hf", 2, 0, "Docker", "Сервер", ["Backend: FastAPI", "Embedding загвар"], "yellow")
 node("neon", 1, 1, "cloud", "Neon", ["PostgreSQL + pgvector", "Object Storage (файл)"], "green")
 node("gem", 2, 1, "external", "Google", ["Gemini API"], "teal")
 
@@ -41,7 +41,7 @@ s.arrow((COL[0] + NW + D, ym), (COL[1], ym))
 s.text((COL[0] + NW + COL[1]) / 2 + 8, ym - 16, "HTTPS", 16, "bold")
 s.arrow((COL[1] + NW + D, ym), (COL[2], ym))
 s.text((COL[1] + NW + COL[2]) / 2 + 8, ym - 16, "HTTPS", 16, "bold")
-# HF → Gemini (down)
+# server → Gemini (down)
 gx = COL[2] + NW / 2 + 60
 s.arrow((gx, ROW[0] + NH), (gx, ROW[1] - D))
 s.text(gx + 10, (ROW[0] + NH + ROW[1]) / 2, "HTTPS +\nAPI түлхүүр", 16, anchor="start")

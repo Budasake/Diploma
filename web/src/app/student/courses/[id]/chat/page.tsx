@@ -3,17 +3,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Chat from "@/components/chat/Chat";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Conversation, ConversationDetail, Course } from "@/lib/types";
+import { ChatSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "AI туслах · AI Сургалтын Туслах" };
 
 /** /student/courses/1/chat?c=7 — the course chat (c = an earlier conversation to open). */
 export default function StudentChatPage({ params, searchParams }: PageProps<"/student/courses/[id]/chat">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<ChatSkeleton />}>
       <StudentChat params={params} searchParams={searchParams} />
     </Suspense>
   );

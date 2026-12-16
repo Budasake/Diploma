@@ -6,7 +6,7 @@ chapter 2 = **analysis** (шинжилгээ), chapter 3 = **design** (зохи�
 class/method names stay in English, as they will be in the code.
 
 **Ready images:** `docs/diagrams/uml/` — a `.png` (for Word) and an `.svg` (for LaTeX) for every figure.
-All thesis figures (2.1 use case, 2.4 analysis class, 3.1 architecture, 3.4 / 3.6 sequences, 3.8 router,
+All thesis figures (2.1 use case, 2.4 analysis class, 2.5 / 2.6 analysis sequences, 2.7 system activity (system_activity.py), 3.1 architecture, 3.2 design class (design_class.py), 3.4 / 3.6 sequences, 3.8 router,
 3.9 database, 3.10 deployment) are drawn by Python scripts in `docs/diagrams/uml/src/` (shared style in `svgkit.py`;
 `./export.sh NAME` writes the PNG, the vector PDF the thesis uses and a JPG preview). Font sizes are set so the printed text is about 7 pt.
 The remaining Mermaid blocks below are older figures that are no longer in the thesis.
@@ -43,7 +43,7 @@ adjust whichever differs. The planned designs below are a proposal — change th
 | 3.6 | AI ноорог үүсгэж хянах дарааллын диаграмм | `3.6-draft-review-sequence` |
 | 3.7 | Сорил өгөх дарааллын диаграмм | `3.7-quiz-sequence` |
 | 3.8 | Хариулт чиглүүлэгчийн үйл ажиллагааны диаграмм | `3.8-router-activity` |
-| 3.9 | Өгөгдлийн сангийн ерөнхий схем | `3.9-database-schema` |
+| 3.9 | Өгөгдлийн сангийн схем (бүх 22 хүснэгт, бүх талбар) | `3.9-database-schema-full` |
 | 3.10 | Байршуулалтын диаграмм | `3.10-deployment` |
 | 3.11 | Лабораторийн ажил, бие даалт шалгах дарааллын диаграмм | `3.11-lab-review-sequence` |
 | 3.12–3.23 | Интерфейсийн зургууд | `docs/diagrams/ui/*.png` (built pages; add M4–M6 pages after they exist) |
@@ -254,6 +254,9 @@ flowchart TD
 ---
 
 ## Зураг 3.2: Зохиомжийн шатны класс диаграмм
+
+Thesis figure is now drawn by `docs/diagrams/uml/src/design_class.py` (`python3 design_class.py && ./export.sh 3.2-design-class`):
+BCE + enumerations, names and signatures from `backend/app`. The Mermaid block below is the older draft.
 
 <!-- file: 3.2-design-class -->
 ```mermaid
@@ -614,7 +617,7 @@ Drawn by `docs/diagrams/uml/src/router_activity.py` (`python3 router_activity.py
 
 ## Зураг 3.9: Өгөгдлийн сангийн ерөнхий схем
 
-Drawn by `docs/diagrams/uml/src/database_schema.py` (`python3 database_schema.py && ./export.sh 3.9-database-schema`).
+Thesis uses `3.9-database-schema-full`: `python3 database_schema_full.py && ./export.sh 3.9-database-schema-full` (landscape page). The older two-part `database_schema.py` figures are no longer in the thesis.
 
 > Өгөгдлийн сан 22 хүснэгтээс бүрдэнэ. Зураг дээр 21 хүснэгтийн гол багануудыг харуулав; бусадтай холбоогүй
 > системийн тохиргооны `system_settings` хүснэгтийг орхисон. `chunks`, `faq_items`, `glossary_terms`, `answer_cache`

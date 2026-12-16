@@ -2,18 +2,19 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import StudentsTable from "@/components/courses/StudentsTable";
 import StudentsProgressTable from "@/components/learning/StudentsProgressTable";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, Student, StudentsProgress } from "@/lib/types";
+import { CourseTableSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Оюутнууд · AI Сургалтын Туслах" };
 
 export default function TeacherProgressPage({ params }: PageProps<"/teacher/courses/[id]/progress">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<CourseTableSkeleton />}>
       <TeacherProgress params={params} />
     </Suspense>
   );

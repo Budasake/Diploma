@@ -2,17 +2,18 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import QuizRunner from "@/components/learning/QuizRunner";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, Progress, QuizAttempt } from "@/lib/types";
+import { QuizSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Сорил · AI Сургалтын Туслах" };
 
 export default function StudentQuizPage({ params }: PageProps<"/student/courses/[id]/quiz">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<QuizSkeleton />}>
       <StudentQuiz params={params} />
     </Suspense>
   );

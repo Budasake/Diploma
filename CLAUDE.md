@@ -118,6 +118,7 @@ backend/app/
   ai/router.py          THE ANSWER ROUTER: route_question() → RoutedAnswer (steps 1, 1b, 2–4) or LLMPlan (step 5);
                         passes_gate(): meaning ≥ 0.50, or ≥ 0.40 + a keyword match
   ai/prompt.py          system prompt (Markdown + optional ```mermaid allowed), numbered passages, [n] → citations built in code
+                        rule 8: a short «Жишээ:» code / diagram is allowed when the material covers the topic (never a full lab solution)
   ai/suggestions.py     follow_ups(): «X гэж юу вэ?» / «file хураангуй» buttons from approved content, each checked
                         with step 1b (click = no LLM); sent in the SSE `done` event as `suggestions`
   ai/precomputed.py     step 1b: «…хураангуй» / «X гэж юу вэ?» / «сорил өгөөч» → approved content (no LLM)

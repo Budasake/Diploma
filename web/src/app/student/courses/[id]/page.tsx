@@ -4,18 +4,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight, Sparkles } from "lucide-react";
 import CourseTabs from "@/components/courses/CourseTabs";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import FaqList from "@/components/faq/FaqList";
 import StudentMaterialList from "@/components/materials/StudentMaterialList";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { Course, FaqItem, Material } from "@/lib/types";
+import { MaterialsSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Хичээл · AI Сургалтын Туслах" };
 
 export default function StudentCoursePage({ params }: PageProps<"/student/courses/[id]">) {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<MaterialsSkeleton />}>
       <StudentCourse params={params} />
     </Suspense>
   );

@@ -1,17 +1,18 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import BackLink from "@/components/courses/BackLink";
-import DashboardShell, { DashboardSkeleton } from "@/components/dashboard/DashboardShell";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 import SettingsForm from "@/components/admin/SettingsForm";
 import { apiGet } from "@/lib/api-server";
 import { requireRole } from "@/lib/auth";
 import type { SystemSettings } from "@/lib/types";
+import { AdminSkeleton } from "@/components/skeletons/PageSkeletons";
 
 export const metadata: Metadata = { title: "Тохиргоо · AI Сургалтын Туслах" };
 
 export default function AdminSettingsPage() {
   return (
-    <Suspense fallback={<DashboardSkeleton />}>
+    <Suspense fallback={<AdminSkeleton />}>
       <AdminSettings />
     </Suspense>
   );

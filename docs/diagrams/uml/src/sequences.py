@@ -12,7 +12,7 @@ HEAD, STROKE = "#BFE3F7", "#1F5F8B"
 FS, ROW = 18, 54
 
 
-def draw(name, parts, ops, width):
+def draw(name, parts, ops, width, frame_left=None):
     s = Svg()
     xs = {k: x for k, (x, _, _) in parts.items()}
     top = 20
@@ -70,7 +70,7 @@ def draw(name, parts, ops, width):
     # lifelines
     for k, x in xs.items():
         s.line((x, top + (100 if parts[k][2] == "actor" else 74)), (x, bottom), color=STROKE, sw=1.6, dash=True)
-    fx1 = min(xs.values()) + 120
+    fx1 = frame_left if frame_left is not None else min(xs.values()) + 120
     fx2 = width - 20
     for item in body:
         if item[0] == "frame":
@@ -82,6 +82,8 @@ def draw(name, parts, ops, width):
             for i, (gy, g) in enumerate(guards):
                 if i:
                     s.line((fx1, gy), (fx2, gy), color=STROKE, sw=1.4, dash=True)
+                gw = (len(g) + 2) * 17 * 0.6 + 8
+                s.add(f'<rect x="{fx1 + 66}" y="{gy + 4}" width="{gw:.0f}" height="24" fill="#fff"/>')
                 s.text(fx1 + 70, gy + 16, f"[{g}]", 17, "bold", anchor="start", color="#1F4E79")
     for item in body:
         if item[0] == "line":
@@ -136,16 +138,62 @@ draw("3.6-draft-review-sequence",
       "g": (745, "Gemini", "box"), "db": (1005, "Өгөгдлийн сан", "box")},
      [("msg", "t", "ui", "«AI ноорог үүсгэх»"),
       ("msg", "ui", "api", "Ноорог үүсгэх хүсэлт"),
-      ("msg", "api", "g", "Материалын текст"),
-      ("msg", "g", "api", "Хураангуй, нэр томьёо, сорил", "reply"),
-      ("msg", "api", "db", "Ноорог хадгалах (хянагдаагүй)"),
+      ("self", "api", "Өдрийн AI хязгаар шалгах"),
+      ("msg", "api", "ui", "Ажил эхэлсэн (202)", "reply"),
+      ("msg", "api", "db", "Материалын текст, өмнөх ноорог унших"),
+      ("msg", "api", "g", "Текст + JSON схем + байгаа зүйлс"),
+      ("msg", "g", "api", "Хураангуй, нэр томьёо, сорил (JSON)", "reply"),
+      ("self", "api", "Хуудас, 4 сонголт шалгах, давхардлыг алгасах"),
+      ("msg", "api", "db", "Шинэ ноорог (хянагдаагүй) + статистик"),
+      ("msg", "ui", "api", "Ажлын төлөв шалгах (давтан)"),
+      ("msg", "api", "ui", "Дууссан: нэмсэн / алгассан тоо", "reply"),
       ("msg", "t", "ui", "Ноорог хянах"),
       ("alt", "Зөв"),
       ("msg", "ui", "api", "Батлах (засаж болно)"),
       ("msg", "api", "db", "Төлөв = батлагдсан"),
+      ("else", "Бүгд зөв"),
+      ("msg", "ui", "api", "Бүгдийг батлах"),
+      ("msg", "api", "db", "Бүх ноорог = батлагдсан"),
       ("else", "Буруу"),
       ("msg", "ui", "api", "Татгалзах"),
       ("msg", "api", "db", "Төлөв = татгалзсан"),
       ("end",),
-      ("note", "Зөвхөн батлагдсан агуулга оюутанд харагдана")],
+      ("note", "Зөвхөн батлагдсан агуулга оюутанд болон чатботод хүрнэ")],
      width=1120)
+
+# --- analysis-level sequences (thesis 2.6): participants are the analysis classes of figure 2.2 ---
+draw("2.5-analysis-seq-ask",
+     {"s": (70, "Оюутан", "actor"), "c": (265, ":Conversation", "box"), "f": (470, ":FaqItem", "box"),
+      "k": (675, ":Chunk", "box"), "g": (880, "Gemini", "box"), "m": (1085, ":Message", "box")},
+     [("msg", "s", "c", "асуулт илгээх"),
+      ("msg", "c", "f", "ижил асуулт хайх"),
+      ("alt", "FAQ-д олдсон"),
+      ("msg", "f", "c", "багшийн хариулт", "reply"),
+      ("else", "Шинэ асуулт"),
+      ("msg", "c", "k", "search(question)"),
+      ("msg", "k", "c", "5 хэсэг (файл, хуудас)", "reply"),
+      ("msg", "c", "g", "асуулт + 5 хэсэг"),
+      ("msg", "g", "c", "хариулт", "reply"),
+      ("end",),
+      ("msg", "c", "m", "хариултыг хадгалах"),
+      ("self", "m", "getCitations()"),
+      ("msg", "m", "s", "хариулт + эх сурвалж", "reply")],
+     width=1290)
+
+draw("2.6-analysis-seq-material",
+     {"t": (70, "Багш", "actor"), "m": (265, ":Material", "box"), "k": (490, ":Chunk", "box"),
+      "g": (715, "Gemini", "box"), "d": (940, ":AiDraft", "box")},
+     [("msg", "t", "m", "upload()"),
+      ("self", "m", "process()"),
+      ("msg", "m", "k", "хэсгүүд үүсгэх"),
+      ("msg", "t", "m", "generateDrafts()"),
+      ("msg", "m", "g", "материалын текст"),
+      ("msg", "g", "m", "ноорог", "reply"),
+      ("msg", "m", "d", "хадгалах (хянагдаагүй)"),
+      ("alt", "Зөв"),
+      ("msg", "t", "d", "approve()"),
+      ("else", "Буруу"),
+      ("msg", "t", "d", "reject()"),
+      ("end",),
+      ("note", "Зөвхөн батлагдсан ноорог оюутанд харагдана")],
+     width=1055, frame_left=22)
