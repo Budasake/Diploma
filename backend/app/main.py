@@ -10,8 +10,9 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.ai import drafts as ai_drafts
 from app.ai import embeddings
@@ -50,10 +51,32 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
 
-# Let the Next.js frontend call this API from the browser.
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+@app.middleware("http")
+async def check_origin(request: Request, call_next):
+    """CSRF guard when the login cookie is SameSite=None.
+
+    The browser then sends the cookie even with a form that another site posts to us
+    (a plain form post needs no CORS permission), so a request that changes data must
+    come from one of our own sites. Browsers always add the Origin header to such
+    requests; apps and scripts without one (Android / iOS, curl) are not browsers and
+    can't be tricked this way, so they pass.
+    """
+    s = get_settings()
+    if s.auth_cookie_samesite == "none" and request.method in _UNSAFE_METHODS:
+        origin = request.headers.get("origin")
+        if origin is not None and origin.rstrip("/") not in s.allowed_origins:
+            return JSONResponse({"detail": "forbidden_origin"}, status_code=403)
+    return await call_next(request)
+
+
+# Let the Next.js frontend (and EXTRA_ORIGINS, e.g. the Flutter web app) call this API
+# from the browser.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.frontend_origin],
+    allow_origins=settings.allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

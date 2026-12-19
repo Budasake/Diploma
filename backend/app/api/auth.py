@@ -31,16 +31,27 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _DUMMY_HASH = hash_password("timing-equalizer-password")
 
 
+def _cookie_options() -> dict:
+    """The same attributes for setting and clearing the cookie (browsers ignore a
+    clearing Set-Cookie whose SameSite / Secure don't fit)."""
+    settings = get_settings()
+    return {
+        "httponly": True,  # not readable from JavaScript
+        # lax: not sent with cross-site form posts (CSRF protection);
+        # none: sent cross-site too, CSRF is then checked by origin in main.py
+        "samesite": settings.auth_cookie_samesite,
+        "secure": settings.auth_cookie_secure,  # HTTPS-only in production / with none
+        "path": "/",
+    }
+
+
 def _set_login_cookie(response: Response, user: User) -> None:
     settings = get_settings()
     response.set_cookie(
         key=settings.auth_cookie_name,
         value=create_access_token(user.id, user.role.value),
         max_age=settings.access_token_minutes * 60,
-        httponly=True,  # not readable from JavaScript
-        samesite="lax",  # not sent with cross-site form posts (CSRF protection)
-        secure=settings.is_production,  # HTTPS-only in production
-        path="/",
+        **_cookie_options(),
     )
 
 
@@ -90,7 +101,7 @@ def login(data: LoginRequest, response: Response, db: DbSession) -> User:
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(response: Response) -> None:
-    response.delete_cookie(get_settings().auth_cookie_name, path="/")
+    response.delete_cookie(get_settings().auth_cookie_name, **_cookie_options())
 
 
 @router.get("/me", response_model=UserOut)

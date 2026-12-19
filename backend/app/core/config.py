@@ -8,6 +8,7 @@ backend folder. `.env` holds secrets (API keys) and is never committed to git;
 
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -27,16 +28,35 @@ class Settings(BaseSettings):
 
     # The Next.js site allowed to call this API from the browser (CORS).
     frontend_origin: str = "http://localhost:3000"
+    # More sites allowed to call the API with the login cookie, comma-separated
+    # (e.g. the Flutter web app: "http://127.0.0.1:5555,https://app.example.mn").
+    extra_origins: str = ""
 
     # Login. SECRET_KEY signs the login tokens — anyone who knows it could
     # create valid tokens, so it lives only in .env. No default on purpose.
     secret_key: SecretStr = Field(min_length=32)
     access_token_minutes: int = 60 * 24 * 7  # stay logged in for 7 days
     auth_cookie_name: str = "access_token"
+    # "lax": the browser sends the login cookie only when the site and the API share a
+    #        domain (localhost / 127.0.0.1, or app.example.mn + api.example.mn).
+    # "none": also when they are on different domains (e.g. a web app hosted elsewhere).
+    #        The cookie is then HTTPS-only (browsers require it) and requests that change
+    #        data are accepted only from `allowed_origins` (CSRF protection, see main.py).
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
     @property
     def is_production(self) -> bool:
         return self.environment == "production"
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        extra = [o.strip().rstrip("/") for o in self.extra_origins.split(",") if o.strip()]
+        return [self.frontend_origin.rstrip("/"), *extra]
+
+    @property
+    def auth_cookie_secure(self) -> bool:
+        # Browsers drop a SameSite=None cookie that is not Secure.
+        return self.is_production or self.auth_cookie_samesite == "none"
 
     # Course materials. STORAGE_BACKEND=local keeps files on disk (git-ignored `data/`
     # folder); =s3 keeps them in an S3-compatible bucket (Neon Object Storage) so every
