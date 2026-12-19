@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<title>AI Туслах — A3 постер</title>
+<!-- A3 poster for the F.CSM317 бие даалт. Guide: Times New Roman, 24pt, line spacing 1.5, A3.
+     Export: Chrome → Print → Save as PDF (paper A3, margins none), or the command in README. -->
+<style>
+  @page { size: 297mm 420mm; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 297mm; height: 420mm; }
+  body {
+    font-family: "Times New Roman", Times, serif;
+    font-size: 24pt; line-height: 1.5; color: #14213a; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 297mm; height: 420mm; padding: 10mm; display: flex; flex-direction: column; gap: 5mm; }
+  .blue { color: #1f5fc4; }
+
+  header {
+    display: flex; align-items: center; gap: 7mm;
+    background: #1f6fe5; color: #fff; border-radius: 5mm; padding: 5mm 8mm;
+  }
+  header img { height: 30mm; background: #fff; border-radius: 3mm; padding: 1.5mm; }
+  header .school { font-size: 24pt; line-height: 1.3; opacity: .95; }
+  header h1 { font-size: 50pt; line-height: 1.1; font-weight: bold; }
+  header .sub { font-size: 24pt; line-height: 1.3; }
+
+  .row { display: flex; gap: 5mm; }
+  .card { flex: 1; background: #eef5ff; border-radius: 4mm; padding: 4mm 6mm; }
+  h2 { font-size: 30pt; line-height: 1.3; color: #1f5fc4; margin-bottom: 1mm; }
+  ul { list-style: none; }
+  li { padding-left: 6mm; position: relative; }
+  li::before { content: "•"; position: absolute; left: 0; color: #1f5fc4; font-weight: bold; }
+  p + h2, ul + h2 { margin-top: 2mm; }
+
+  .arch { display: flex; align-items: center; justify-content: center; gap: 4mm; }
+  .box { background: #fff; border: 0.7mm solid #1f6fe5; border-radius: 3mm; padding: 1mm 5mm; text-align: center; line-height: 1.3; }
+  .box small { display: block; font-size: 24pt; color: #3d4f6e; }
+  .arrow { font-size: 30pt; color: #1f5fc4; font-weight: bold; }
+
+  .shots { flex: 1; align-items: center; display: flex; gap: 4mm; justify-content: space-between; }
+  figure { flex: 1; text-align: center; }
+  figure img { width: 100%; border-radius: 3mm; border: 0.4mm solid #c9d8f0; display: block; }
+  figcaption { line-height: 1.3; margin-top: 1mm; }
+  .tag { font-weight: bold; color: #1f5fc4; }
+  .grow { flex: 1; display: flex; flex-direction: column; }
+  .blank { display: inline-block; border-bottom: 0.4mm solid #14213a; width: 70mm; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <img src="img/logo.png" alt="ШУТИС">
+    <div>
+      <div class="school">ШУТИС-МХТС · F.CSM317 Мобайл програмчлал · 2026</div>
+      <h1>AI Туслах</h1>
+      <div class="sub">Багшийн материалд суурилсан оюутны мобайл апп</div>
+    </div>
+  </header>
+
+  <div class="row">
+    <div class="card">
+      <h2>Зорилго</h2>
+      <p>Материал, эх сурвалжтай AI туслах, даалгаврыг утсанд нэг дор хүргэх.</p>
+      <h2>Зорилт</h2>
+      <ul>
+        <li>Төстэй аппуудыг судлах</li>
+        <li>Figma дээр 9 дэлгэц зохиох</li>
+        <li>Flutter апп хийж, сантай холбох</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Онолын судалгаа</h2>
+      <ul>
+        <li><b>Flutter</b> — нэг код, олон платформ</li>
+        <li><b>Flutter ⇄ FastAPI ⇄ PostgreSQL</b></li>
+        <li><b>RAG</b> — материалаас хайж, Gemini хариулна</li>
+        <li>ChatGPT, Classroom, Quizlet бүгдийг нэг дор хийдэггүй</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card grow">
+    <h2>Үр дүн: Figma дизайн → Flutter апп</h2>
+    <div class="shots">
+      <figure><img src="img/figma_chat.png" alt=""><figcaption><span class="tag">Figma</span></figcaption></figure>
+      <figure><img src="img/a4.jpg" alt=""><figcaption>AI чат</figcaption></figure>
+      <figure><img src="img/a3.jpg" alt=""><figcaption>Материал</figcaption></figure>
+      <figure><img src="img/a6.jpg" alt=""><figcaption>Илгээх</figcaption></figure>
+      <figure><img src="img/a7.jpg" alt=""><figcaption>Карт</figcaption></figure>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h2>Онцлог</h2>
+      <ul>
+        <li>Ишлэлтэй AI хариулт</li>
+        <li>Зургийг PDF болгож илгээнэ</li>
+        <li>Флэшкартаар давтана</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>Дүгнэлт</h2>
+      <p>Дизайны дагуу апп хийж, бодит сервер, сантай туршсан.</p>
+      <p><b class="blue">Гүйцэтгэсэн:</b> <span class="blank" style="width:60mm"></span></p>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
