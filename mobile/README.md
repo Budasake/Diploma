@@ -37,7 +37,7 @@ lib/
    `EXTRA_ORIGINS`-оор нэмж зөвшөөрнө (вэб сайтын `FRONTEND_ORIGIN` хэвээр ажиллана):
 
    ```bash
-   cd ../Diploma/backend && EXTRA_ORIGINS=http://127.0.0.1:5555 uv run fastapi dev app/main.py --port 8000
+   cd ../backend && EXTRA_ORIGINS=http://127.0.0.1:5555 uv run fastapi dev app/main.py --port 8000
    ```
 
 2. Аппыг Chrome дээр ажиллуулах (Chrome-ийн DevTools → утасны хэмжээ):

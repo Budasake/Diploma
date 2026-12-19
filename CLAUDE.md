@@ -28,11 +28,12 @@ describe the **whole planned system M0–M8** — follow them when building M4�
 | Part | Tech |
 |---|---|
 | Frontend `web/` | Next.js 16 App Router, TypeScript, Tailwind 4, lucide-react. Light-blue "Bright study" theme (tokens in `globals.css`; Inter + Manrope) |
+| Mobile `mobile/` | Flutter student app (web + Android/iOS): provider, go_router, pdfrx; talks to FastAPI directly (cookie, SSE). See `mobile/README.md` |
 | Backend `backend/` | FastAPI, Python 3.12 (uv), SQLAlchemy 2, Alembic, Pydantic v2 |
 | Database | PostgreSQL + pgvector. Dev now on **Neon** (project `icy-thunder-35516933`, URL in `backend/.env`);
   local Postgres.app `diploma` kept as backup, `diploma_test` (pytest, always local) |
 | Files | Uploads in Neon Object Storage, private bucket `materials` (`STORAGE_BACKEND=s3`); `local` = disk |
-| Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax), roles student/teacher/admin;
+| Auth | Argon2 password hashes, JWT in httpOnly cookie `access_token` (SameSite=Lax; `AUTH_COOKIE_SAMESITE=none` + origin CSRF check for cross-domain), roles student/teacher/admin;
   students + teachers self-register with an organization from the admin's list, admins only via admin |
 | LLM | **Gemini free tier** `gemini-3.5-flash` (fallback `-lite`), pluggable via `LLM_PROVIDER` in `.env` |
 | Embeddings | local multilingual model `paraphrase-multilingual-MiniLM-L12-v2` (fastembed), no API cost |
@@ -43,6 +44,7 @@ Browser only talks to Next.js (:3000); `next.config.ts` rewrites `/api/*` → Fa
 ```bash
 cd backend && uv run fastapi dev app/main.py      # API  http://localhost:8000  (docs: /docs)
 cd web && npm run dev                             # site http://localhost:3000
+cd mobile && flutter run -d chrome --web-hostname 127.0.0.1 --web-port 5555 --dart-define=API_URL=http://127.0.0.1:8000   # app (API needs EXTRA_ORIGINS=http://127.0.0.1:5555)
 cd backend && uv run alembic upgrade head         # apply DB migrations
 cd backend && uv run python -m app.scripts.create_user --role teacher --email x@y.mn --name "Name"   # asks for password
 ```
