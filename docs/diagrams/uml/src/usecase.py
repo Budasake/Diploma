@@ -173,8 +173,8 @@ def draw_combined(filename, title):
     * «Нэвтрэх» belongs to the general actor «Хэрэглэгч»; Оюутан, Багш, Админ inherit it (generalization).
     * «Бүртгүүлэх», «Хуанли харах» are used by Оюутан and Багш only — an admin account is created by an admin,
       so these two must not hang on the general actor.
-    * Gemini is the supporting actor of the three use cases that call it; they are linked to the user's own use
-      cases with «include» / «extend» (dashed open arrows, «extend» points at the base use case)."""
+    * Gemini is not an actor (the system calls it itself). The three use cases done by the AI are linked to the user's
+      own use cases with «include» / «extend» (dashed open arrows, «extend» points at the base use case)."""
     from svgkit import Svg
 
     sv = Svg()
@@ -191,7 +191,7 @@ def draw_combined(filename, title):
         "FAQ импортлох,\nзасах", "Хиймэл оюуны\nтуслахыг турших", "Оюутан удирдах", "Анализ, ахиц\nхарах",
         "Лаб, бие даалт\nдүгнэх",
     ]
-    gemini = ["Илгээсэн ажлыг\nурьдчилан үнэлэх", "Хиймэл оюунаар\nхариулт үүсгэх", "Хиймэл оюуны\nноорог үүсгэх"]
+    ai = ["Илгээсэн ажлыг\nурьдчилан үнэлэх", "Хиймэл оюунаар\nхариулт үүсгэх", "Хиймэл оюуны\nноорог үүсгэх"]
     admin = ["Хэрэглэгч, эрх\nудирдах", "Байгууллага\nудирдах", "Хиймэл оюуны\nашиглалт харах", "Системийн\nтохиргоо"]
 
     y_login = top + 50
@@ -207,7 +207,7 @@ def draw_combined(filename, title):
     for i, lab in enumerate(admin):
         pos[("a", i)] = (RXc, a0 + i * step, lab)
     g0 = y0 + len(student) * step + 34
-    for i, lab in enumerate(gemini):
+    for i, lab in enumerate(ai):
         pos[("g", i)] = (LX, g0 + i * step, lab)
 
     bottom = a0 + (len(admin) - 1) * step + ry + 58
@@ -228,7 +228,6 @@ def draw_combined(filename, title):
     SX, SY = 58, y0 + 12
     TX, TY = 962, y0 + 12
     AX, AY = 962, (a0 + pos[("a", len(admin) - 1)][1]) / 2 + 15
-    GX, GY = 58, g0 + step + 15
 
     def outer(key, side):
         x, y, _ = pos[key]
@@ -241,8 +240,6 @@ def draw_combined(filename, title):
         sv.line((TX - 22, TY - 15), outer(("t", i), "r"), sw=1.3)
     for i in range(len(admin)):
         sv.line((AX - 22, AY - 15), outer(("a", i), "r"), sw=1.3)
-    for i in range(len(gemini)):
-        sv.line((GX + 22, GY - 15), outer(("g", i), "l"), sw=1.3)
     for key in (("reg",), ("cal",)):
         sv.line((SX + 22, SY - 15), outer(key, "l"), sw=1.3)
         sv.line((TX - 22, TY - 15), outer(key, "r"), sw=1.3)
@@ -286,7 +283,6 @@ def draw_combined(filename, title):
     actor(SX, SY, "Оюутан", dx=-8)                # name kept clear of the steep lines
     actor(TX, TY, "Багш")
     actor(AX, AY, "Админ")
-    actor(GX, GY, "Google\nGemini")
     sv.save(filename.removesuffix(".svg"), AG + 22, bottom + 20)
 
 
