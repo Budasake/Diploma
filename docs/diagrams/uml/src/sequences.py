@@ -1,199 +1,302 @@
-"""Draws the two sequence diagrams of the thesis in the same look as the other figures:
-3.4 «Асуултад хариулах дарааллын диаграм» and 3.6 «AI ноорог үүсгэж хянах дарааллын диаграм».
+"""Draws the sequence diagrams of the thesis (UML 2 notation):
+2.5 «UC-01 Асуулт асуух», 2.6 «UC-02 Материал оруулж, хиймэл оюуны ноорог батлах» (analysis: objects of figure 2.4)
+and 3.4 «Асуултад хариулах дарааллын диаграмм» (design: web, server, database, Gemini).
 
-Run:  python3 sequences.py && ./export.sh 3.4-answer-sequence 3.6-draft-review-sequence
-Ops: ("msg", from, to, text[, "reply"]), ("self", who, text), ("alt", guard), ("else", guard), ("end",),
-     ("note", text)
+Run:  python3 sequences.py && ./export.sh 2.5-analysis-seq-ask 2.6-analysis-seq-material 3.4-answer-sequence
+
+Notation: call = solid line + filled head, return = dashed line + open head, «create» = dashed line + open head that
+ends at the head of the new object; activation bars; combined fragments alt / loop with [guards].
+Operations (one per row):
+  ("call", a, b, text)     call, starts an activation of b        ("ret", a, b, text[, True])  return; True ends a's bar
+  ("new", a, b, text)      a creates object b (its head is drawn in this row and it becomes active)
+  ("self", a, text)        call to itself (small nested bar)
+  ("frag", kind, guard, left, right) / ("else", guard) / ("end",)  — left, right = outermost participants inside
+  ("stop", a)              end the activation of a                 ("note", a, text)   note anchored to a's lifeline
 """
 
-from svgkit import LINE, Svg
+from svgkit import Svg
 
-HEAD, STROKE = "#BFE3F7", "#1F5F8B"
-FS, ROW = 18, 54
+FILL, STROKE, INK = "#BFE3F7", "#1F5F8B", "#1A1A1A"
+FS, ROW, BAR = 18, 50, 12
 
 
-def draw(name, parts, ops, width, frame_left=None):
+def draw(name, parts, ops, width, row=ROW):
     s = Svg()
-    xs = {k: x for k, (x, _, _) in parts.items()}
-    top = 20
-    # participant heads
-    for k, (x, label, kind) in parts.items():
+    xs = {k: p[0] for k, p in parts.items()}
+    top = 18
+    head_h = 58
+    created = {op[2] for op in ops if op[0] == "new"}
+    life = {}                    # participant → [y start, y end]
+    active = {}                  # participant → stack of start rows
+    bars, body, frames, stack, notes = [], [], [], [], []
+
+    def head(k, y):
+        x, label, kind, w = parts[k]
         if kind == "actor":
             st = 'stroke="#222" stroke-width="2.2" fill="none"'
-            s.add(f'<circle cx="{x}" cy="{top + 12}" r="11" fill="{HEAD}" stroke="#222" stroke-width="2.2"/>')
-            s.add(f'<line x1="{x}" y1="{top + 23}" x2="{x}" y2="{top + 50}" {st}/>')
-            s.add(f'<line x1="{x - 18}" y1="{top + 33}" x2="{x + 18}" y2="{top + 33}" {st}/>')
-            s.add(f'<line x1="{x}" y1="{top + 50}" x2="{x - 14}" y2="{top + 70}" {st}/>')
-            s.add(f'<line x1="{x}" y1="{top + 50}" x2="{x + 14}" y2="{top + 70}" {st}/>')
-            s.text(x, top + 90, label, 19, "bold")
+            s.add(f'<circle cx="{x}" cy="{y + 11}" r="11" fill="{FILL}" stroke="#222" stroke-width="2.2"/>')
+            s.add(f'<line x1="{x}" y1="{y + 22}" x2="{x}" y2="{y + 47}" {st}/>')
+            s.add(f'<line x1="{x - 18}" y1="{y + 31}" x2="{x + 18}" y2="{y + 31}" {st}/>')
+            s.add(f'<line x1="{x}" y1="{y + 47}" x2="{x - 14}" y2="{y + 66}" {st}/>')
+            s.add(f'<line x1="{x}" y1="{y + 47}" x2="{x + 14}" y2="{y + 66}" {st}/>')
+            s.text(x, y + 84, label, 19, "bold")
+            return y + 98
+        s.rect(x - w / 2, y, w, head_h, FILL, STROKE, r=0, sw=1.8)
+        if "\n" in label:
+            st, nm = label.split("\n")
+            s.text(x, y + 18, st, 15)
+            s.text(x, y + 39, nm, 19, "bold")
         else:
-            s.rect(x - 92, top + 18, 184, 56, HEAD, STROKE, r=6)
-            s.text(x, top + 46, label, 19, "bold")
-    y = top + 140
-    frames = []          # stack of [y_top, guard rows]
-    body = []            # drawn after lifelines
+            s.text(x, y + head_h / 2, label, 19, "bold")
+        return y + head_h
 
-    def row(extra=0):
-        nonlocal y
-        y += ROW + extra
+    for k in parts:
+        if k not in created:
+            life[k] = [head(k, top + (0 if parts[k][2] == "actor" else 26)), None]
+    y = top + 150
+
+    def edge(k, toward):
+        """x where a message touches k: the side of its bar if active, else the lifeline."""
+        n = len(active.get(k, []))
+        if not n:
+            return xs[k]
+        return xs[k] + (BAR / 2 if toward > xs[k] else -BAR / 2)
+
+    def begin(k):
+        active.setdefault(k, []).append(y)
+
+    def finish(k, at=None):
+        if active.get(k):
+            bars.append((k, active[k].pop(), at if at is not None else y))
 
     for op in ops:
         kind = op[0]
-        if kind == "msg":
-            a, b, t = op[1], op[2], op[3]
-            reply = len(op) > 4
-            x1, x2 = xs[a], xs[b]
-            body.append(("line", (x1, y), (x2, y), reply))
-            body.append(("text", (x1 + x2) / 2, y - 13, t))
-            row()
+        if kind == "call":
+            _, a, b, t = op
+            if a not in active or not active[a]:
+                begin(a)
+            fresh = not active.get(b)
+            if fresh:
+                begin(b)
+            body.append(("msg", edge(a, xs[b]), edge(b, xs[a]), y, t, "call"))
+            y += row
+        elif kind == "ret":
+            _, a, b, t = op[:4]
+            body.append(("msg", edge(a, xs[b]), edge(b, xs[a]), y, t, "ret"))
+            if len(op) > 4:
+                finish(a)
+            y += row
+        elif kind == "new":
+            _, a, b, t = op
+            y += 14
+            x, w = xs[b], parts[b][3]
+            body.append(("msg", edge(a, xs[b]), x - w / 2, y, t, "new"))
+            life[b] = [y + head_h / 2, None]
+            body.append(("head", b, y - head_h / 2))
+            y += head_h / 2 + 12
+            begin(b)
+            y += row - 18
         elif kind == "self":
-            a, t = op[1], op[2]
-            x = xs[a]
-            body.append(("self", x, y))
-            body.append(("text_l", x + 44, y + 12, t))
-            row(16)
-        elif kind == "alt":
-            frames.append([y - 26, [(y - 26, op[1])]])
-            row(-6)
+            _, a, t = op
+            x = xs[a] + BAR / 2
+            y -= 12
+            body.append(("self", x, y, t))
+            y += row + 26
+        elif kind == "frag":
+            _, fk, guard, left, right = op
+            stack.append([fk, y - 24, [(y - 24, guard)], left, right])
+            y += row - 8
         elif kind == "else":
-            frames[-1][1].append((y - 26, op[1]))
-            row(-6)
+            y -= 6
+            stack[-1][2].append((y - 24, op[1]))
+            y += row - 8
         elif kind == "end":
-            ytop, guards = frames.pop()
-            body.append(("frame", ytop, y - 30, guards))
-            row(-12)
+            fk, y1, guards, left, right = stack.pop()
+            frames.append((len(stack), fk, y1, y - 26, guards, left, right))
+            y += 10
+        elif kind == "stop":
+            finish(op[1], y - row + 14)
         elif kind == "note":
-            body.append(("note", y - 22, op[1]))
-            row(10)
+            notes.append((op[1], y - 14, op[2]))
+            y += row
+    bottom = y - 6
+    for k in list(active):
+        while active[k]:
+            finish(k, y - row + 14)
 
-    bottom = y - 10
-    # lifelines
-    for k, x in xs.items():
-        s.line((x, top + (100 if parts[k][2] == "actor" else 74)), (x, bottom), color=STROKE, sw=1.6, dash=True)
-    fx1 = frame_left if frame_left is not None else min(xs.values()) + 120
-    fx2 = width - 20
+    # lifelines, bars
+    for k, (y1, _) in life.items():
+        s.line((xs[k], y1), (xs[k], bottom), color=STROKE, sw=1.5, dash=True)
+    for k, y1, y2 in bars:
+        s.rect(xs[k] - BAR / 2, y1, BAR, y2 - y1, "#FFFFFF", STROKE, r=0, sw=1.6)
+    # fragments: outer ones first
+    guard_texts = []
+    for depth, fk, y1, y2, guards, left, right in sorted(frames, key=lambda f: f[0]):
+        x1, x2 = left, right
+        s.rect(x1, y1, x2 - x1, y2 - y1, "none", "#444", r=0, sw=1.5)
+        tw = 16 + 11 * len(fk)
+        s.add(f'<polygon points="{x1},{y1} {x1 + tw + 10},{y1} {x1 + tw + 10},{y1 + 15} {x1 + tw},{y1 + 26} {x1},{y1 + 26}" '
+              f'fill="{FILL}" stroke="#444" stroke-width="1.5"/>')
+        s.text(x1 + tw / 2 + 2, y1 + 13, fk, 16, "bold")
+        for i, (gy, g) in enumerate(guards):
+            if i:
+                s.line((x1, gy), (x2, gy), color="#444", sw=1.4, dash=True)
+            gx, gw = x1 + (tw + 18 if i == 0 else 10), (len(g) + 2) * 8.6
+            for lx in sorted(xs.values()):               # start right of a lifeline instead of covering its bar
+                if gx - 8 < lx < gx + gw + 16:
+                    gx = lx + BAR
+            guard_texts.append((gx, gy + 14, f"[{g}]"))
+
+    def back(x1, y1, w, h):
+        s.add(f'<rect x="{x1:.1f}" y="{y1:.1f}" width="{w:.1f}" height="{h}" fill="#fff"/>')
+
+    for x, gy, g in guard_texts:
+        back(x - 2, gy - 10, len(g) * 9.3 + 4, 20)
+        s.text(x, gy, g, 17, "bold", anchor="start", color="#1F4E79")
     for item in body:
-        if item[0] == "frame":
-            _, y1, y2, guards = item
-            s.rect(fx1, y1, fx2 - fx1, y2 - y1, "none", STROKE, r=0, sw=1.5)
-            s.add(f'<polygon points="{fx1},{y1} {fx1 + 58},{y1} {fx1 + 58},{y1 + 20} {fx1 + 48},{y1 + 30} {fx1},{y1 + 30}" '
-                  f'fill="{HEAD}" stroke="{STROKE}" stroke-width="1.5"/>')
-            s.text(fx1 + 26, y1 + 15, "alt", 17, "bold")
-            for i, (gy, g) in enumerate(guards):
-                if i:
-                    s.line((fx1, gy), (fx2, gy), color=STROKE, sw=1.4, dash=True)
-                gw = (len(g) + 2) * 17 * 0.6 + 8
-                s.add(f'<rect x="{fx1 + 66}" y="{gy + 4}" width="{gw:.0f}" height="24" fill="#fff"/>')
-                s.text(fx1 + 70, gy + 16, f"[{g}]", 17, "bold", anchor="start", color="#1F4E79")
-    for item in body:
-        if item[0] == "line":
-            _, p1, p2, reply = item
-            s.line(p1, p2, sw=1.8, dash=reply)
-            s.head(p2[0], p2[1], "r" if p2[0] > p1[0] else "l", filled=not reply)
-        elif item[0] == "text":
-            _, x, ty, t = item
-            w = len(t) * FS * 0.52 + 12
-            s.add(f'<rect x="{x - w / 2:.1f}" y="{ty - 13:.1f}" width="{w:.1f}" height="24" fill="#fff" fill-opacity="0.92"/>')
-            s.text(x, ty, t, FS)
-        elif item[0] == "text_l":
-            _, x, ty, t = item
-            w = len(t) * FS * 0.52 + 10
-            s.add(f'<rect x="{x - 4:.1f}" y="{ty - 13:.1f}" width="{w:.1f}" height="24" fill="#fff" fill-opacity="0.92"/>')
-            s.text(x, ty, t, FS, anchor="start")
+        if item[0] == "msg":
+            _, x1, x2, my, t, mk = item
+            s.line((x1, my), (x2, my), color=INK, sw=1.8, dash=mk != "call")
+            s.head(x2, my, "r" if x2 > x1 else "l", INK, filled=mk == "call", size=13)
+            w = len(t) * FS * 0.51
+            for k, x in xs.items():                      # hide only a lifeline that runs through the text
+                if abs(x - (x1 + x2) / 2) < w / 2 + 2 and min(x1, x2) + 8 < x < max(x1, x2) - 8:
+                    back(x - 4, my - 25, 8, 20)
+            s.text((x1 + x2) / 2, my - 14, t, FS)
         elif item[0] == "self":
-            _, x, sy = item
-            s.line((x, sy), (x + 36, sy), (x + 36, sy + 24), (x + 2, sy + 24), sw=1.8)
-            s.head(x + 2, sy + 24, "l")
-        elif item[0] == "note":
-            _, ny, t = item
-            s.rect(fx1, ny, fx2 - fx1, 40, "#FFF4CC", "#D9B23C", r=4, sw=1.4)
-            s.text((fx1 + fx2) / 2, ny + 20, t, FS)
-    s.save(name, width, bottom + 20)
+            _, x, sy, t = item
+            s.rect(x - 5, sy + 14, BAR, 22, "#FFFFFF", STROKE, r=0, sw=1.6)
+            s.line((x, sy), (x + 34, sy), (x + 34, sy + 20), (x + 9, sy + 20), color=INK, sw=1.8)
+            s.head(x + 8, sy + 20, "l", INK, size=13)
+            w = len(t) * FS * 0.52
+            for k, lx in xs.items():
+                if x + 42 < lx < x + 42 + w:
+                    back(lx - 4, sy, 8, 21)
+            s.text(x + 43, sy + 10, t, FS, anchor="start")
+        elif item[0] == "head":
+            head(item[1], item[2])
+    for k, ny, t in notes:
+        w, h, x = 268, 54, xs[k] - 30 - 268
+        s.line((x + w, ny + h / 2), (xs[k], ny + h / 2), color="#444", sw=1.3, dash=True)
+        s.add(f'<path d="M{x},{ny} H{x + w - 14} L{x + w},{ny + 14} V{ny + h} H{x} Z" fill="#fff" stroke="#444" stroke-width="1.5"/>')
+        s.add(f'<path d="M{x + w - 14},{ny} V{ny + 14} H{x + w}" fill="none" stroke="#444" stroke-width="1.5"/>')
+        s.text(x + w / 2, ny + h / 2, t, 16)
+    s.save(name, width, bottom + 16)
 
 
-draw("3.4-answer-sequence",
-     {"s": (70, "Оюутан", "actor"), "ui": (255, "Вэб", "box"), "api": (480, "Сервер", "box"),
-      "db": (775, "Өгөгдлийн сан", "box"), "g": (1035, "Gemini", "box")},
-     [("msg", "s", "ui", "Асуулт бичих"),
-      ("msg", "ui", "api", "Асуулт илгээх"),
-      ("msg", "api", "db", "FAQ, кэш, батлагдсан агуулга хайх"),
-      ("alt", "Бэлэн хариулт олдсон"),
-      ("msg", "db", "api", "Бэлэн хариулт", "reply"),
-      ("else", "Материалд хамаарахгүй"),
-      ("msg", "api", "ui", "«Материалд олдсонгүй»", "reply"),
-      ("else", "Шинэ асуулт"),
-      ("msg", "api", "db", "Материалаас хэсэг хайх"),
-      ("msg", "db", "api", "5 хэсэг (файл, хуудас)", "reply"),
-      ("msg", "api", "g", "Асуулт + 5 хэсэг"),
-      ("msg", "g", "api", "Хариулт (урсгалаар)", "reply"),
-      ("self", "api", "Ишлэл үүсгэх"),
-      ("msg", "api", "db", "Кэшэд хадгалах"),
-      ("end",),
-      ("msg", "api", "ui", "Хариулт + ишлэл", "reply"),
-      ("msg", "ui", "s", "Хариулт харуулах", "reply")],
-     width=1150)
-
-draw("3.6-draft-review-sequence",
-     {"t": (70, "Багш", "actor"), "ui": (255, "Вэб", "box"), "api": (480, "Сервер", "box"),
-      "g": (745, "Gemini", "box"), "db": (1005, "Өгөгдлийн сан", "box")},
-     [("msg", "t", "ui", "«AI ноорог үүсгэх»"),
-      ("msg", "ui", "api", "Ноорог үүсгэх хүсэлт"),
-      ("self", "api", "Өдрийн AI хязгаар шалгах"),
-      ("msg", "api", "ui", "Ажил эхэлсэн (202)", "reply"),
-      ("msg", "api", "db", "Материалын текст, өмнөх ноорог унших"),
-      ("msg", "api", "g", "Текст + JSON схем + байгаа зүйлс"),
-      ("msg", "g", "api", "Хураангуй, нэр томьёо, сорил (JSON)", "reply"),
-      ("self", "api", "Хуудас, 4 сонголт шалгах, давхардлыг алгасах"),
-      ("msg", "api", "db", "Шинэ ноорог (хянагдаагүй) + статистик"),
-      ("msg", "ui", "api", "Ажлын төлөв шалгах (давтан)"),
-      ("msg", "api", "ui", "Дууссан: нэмсэн / алгассан тоо", "reply"),
-      ("msg", "t", "ui", "Ноорог хянах"),
-      ("alt", "Зөв"),
-      ("msg", "ui", "api", "Батлах (засаж болно)"),
-      ("msg", "api", "db", "Төлөв = батлагдсан"),
-      ("else", "Бүгд зөв"),
-      ("msg", "ui", "api", "Бүгдийг батлах"),
-      ("msg", "api", "db", "Бүх ноорог = батлагдсан"),
-      ("else", "Буруу"),
-      ("msg", "ui", "api", "Татгалзах"),
-      ("msg", "api", "db", "Төлөв = татгалзсан"),
-      ("end",),
-      ("note", "Зөвхөн батлагдсан агуулга оюутанд болон чатботод хүрнэ")],
-     width=1120)
-
-# --- analysis-level sequences (thesis 2.6): participants are the analysis classes of figure 2.2 ---
+# --- analysis (thesis 2.6): the objects are the classes of figure 2.4, the calls are their operations ---------------
 draw("2.5-analysis-seq-ask",
-     {"s": (70, "Оюутан", "actor"), "c": (265, ":Conversation", "box"), "f": (470, ":FaqItem", "box"),
-      "k": (675, ":Chunk", "box"), "g": (880, "Gemini", "box"), "m": (1085, ":Message", "box")},
-     [("msg", "s", "c", "асуулт илгээх"),
-      ("msg", "c", "f", "ижил асуулт хайх"),
-      ("alt", "FAQ-д олдсон"),
-      ("msg", "f", "c", "багшийн хариулт", "reply"),
+     {"s": (60, "Оюутан", "actor", 0), "c": (275, ":Conversation", "box", 160), "f": (505, ":FaqItem", "box", 130),
+      "k": (710, ":Chunk", "box", 130), "g": (910, "«actor»\nGemini", "box", 130),
+      "m": (1110, ":Message", "box", 140)},
+     [("call", "s", "c", "ask(question)"),
+      ("call", "c", "f", "findSimilar(question)"),
+      ("frag", "alt", "FAQ-д олдсон", 150, 1035),
+      ("ret", "f", "c", "багшийн хариулт"),
       ("else", "Шинэ асуулт"),
-      ("msg", "c", "k", "search(question)"),
-      ("msg", "k", "c", "5 хэсэг (файл, хуудас)", "reply"),
-      ("msg", "c", "g", "асуулт + 5 хэсэг"),
-      ("msg", "g", "c", "хариулт", "reply"),
+      ("ret", "f", "c", "олдсонгүй", True),
+      ("call", "c", "k", "search(question)"),
+      ("ret", "k", "c", "хамгийн ойр 5 хэсэг (файл, хуудас)", True),
+      ("frag", "alt", "Хэсэг хамааралтай", 170, 1018),
+      ("call", "c", "g", "generate(question, chunks)"),
+      ("ret", "g", "c", "хариулт", True),
+      ("else", "Хамааралгүй"),
+      ("self", "c", "хариулт = «Материалд олдсонгүй»"),
       ("end",),
-      ("msg", "c", "m", "хариултыг хадгалах"),
+      ("end",),
+      ("new", "c", "m", "«create» (хариулт)"),
       ("self", "m", "getCitations()"),
-      ("msg", "m", "s", "хариулт + эх сурвалж", "reply")],
-     width=1290)
+      ("ret", "m", "c", "хариулт + эх сурвалж (файл, хуудас)", True),
+      ("ret", "c", "s", "хариулт + эх сурвалж", True)],
+     width=1295)
 
 draw("2.6-analysis-seq-material",
-     {"t": (70, "Багш", "actor"), "m": (265, ":Material", "box"), "k": (490, ":Chunk", "box"),
-      "g": (715, "Gemini", "box"), "d": (940, ":AiDraft", "box")},
-     [("msg", "t", "m", "upload()"),
+     {"t": (105, "Багш", "actor", 0), "m": (315, ":Material", "box", 140), "k": (560, ":Chunk", "box", 130),
+      "g": (755, "«actor»\nGemini", "box", 130), "d": (965, ":AiDraft", "box", 140)},
+     [("call", "t", "m", "upload()"),
       ("self", "m", "process()"),
-      ("msg", "m", "k", "хэсгүүд үүсгэх"),
-      ("msg", "t", "m", "generateDrafts()"),
-      ("msg", "m", "g", "материалын текст"),
-      ("msg", "g", "m", "ноорог", "reply"),
-      ("msg", "m", "d", "хадгалах (хянагдаагүй)"),
-      ("alt", "Зөв"),
-      ("msg", "t", "d", "approve()"),
-      ("else", "Буруу"),
-      ("msg", "t", "d", "reject()"),
+      ("frag", "loop", "хэсэг бүрд", 218, 650),
+      ("new", "m", "k", "«create»"),
+      ("stop", "k"),
       ("end",),
-      ("note", "Зөвхөн батлагдсан ноорог оюутанд харагдана")],
-     width=1055, frame_left=22)
+      ("ret", "m", "t", "төлөв = бэлэн", True),
+      ("call", "t", "m", "generateDrafts()"),
+      ("call", "m", "g", "generate(материалын текст)"),
+      ("ret", "g", "m", "хураангуй, нэр томьёо, сорил", True),
+      ("frag", "loop", "ноорог бүрд", 218, 1060),
+      ("new", "m", "d", "«create» (төлөв = хянагдаагүй)"),
+      ("stop", "d"),
+      ("end",),
+      ("ret", "m", "t", "ноорог бэлэн", True),
+      ("frag", "loop", "ноорог бүрд", 10, 1060),
+      ("frag", "alt", "Зөв", 24, 1043),
+      ("call", "t", "d", "approve()"),
+      ("ret", "d", "t", "төлөв = батлагдсан", True),
+      ("else", "Буруу"),
+      ("call", "t", "d", "reject()"),
+      ("ret", "d", "t", "төлөв = татгалзсан", True),
+      ("end",),
+      ("end",),
+      ("note", "d", "Зөвхөн батлагдсан ноорог\nоюутанд харагдана")],
+     width=1075)
+
+# --- design (thesis 3.5.1): the technical layers -----------------------------------------------------------------------
+draw("3.4-answer-sequence",
+     {"s": (60, "Оюутан", "actor", 0), "ui": (260, "Веб", "box", 130), "api": (490, "Сервер", "box", 130),
+      "db": (840, "Өгөгдлийн сан", "box", 170), "g": (1070, "«actor»\nGemini", "box", 130)},
+     [("call", "s", "ui", "Асуулт бичих"),
+      ("call", "ui", "api", "Асуулт илгээх"),
+      ("self", "api", "Асуултыг вектор болгох"),
+      ("call", "api", "db", "Батлагдсан агуулга, FAQ, кэш хайх"),
+      ("frag", "alt", "Бэлэн хариулт олдсон", 345, 1155),
+      ("ret", "db", "api", "Бэлэн хариулт"),
+      ("else", "Шинэ асуулт"),
+      ("ret", "db", "api", "Олдсонгүй", True),
+      ("call", "api", "db", "Материалаас хэсэг хайх (hybrid)"),
+      ("ret", "db", "api", "5 хүртэлх хэсэг (файл, хуудас)", True),
+      ("frag", "alt", "Материалд хамааралтай", 365, 1140),
+      ("call", "api", "g", "Асуулт + дугаарласан хэсгүүд"),
+      ("ret", "g", "api", "Хариулт (урсгалаар)", True),
+      ("self", "api", "Ишлэл үүсгэх ([n] → файл, хуудас)"),
+      ("call", "api", "db", "Хариултыг кэшэд хадгалах"),
+      ("stop", "db"),
+      ("else", "Материалд хамааралгүй"),
+      ("self", "api", "«Материалд олдсонгүй» хариу бэлтгэх"),
+      ("end",),
+      ("end",),
+      ("call", "api", "db", "Чатын түүхэнд хадгалах"),
+      ("stop", "db"),
+      ("ret", "api", "ui", "Хариулт + ишлэл (SSE)", True),
+      ("ret", "ui", "s", "Хариулт харуулах", True)],
+     width=1175)
+
+# --- not in the thesis, used by docs/uml.md ------------------------------------------------------------------------------
+draw("3.6-draft-review-sequence",
+     {"t": (105, "Багш", "actor", 0), "ui": (315, "Веб", "box", 130), "api": (560, "Сервер", "box", 130),
+      "db": (900, "Өгөгдлийн сан", "box", 170), "g": (1130, "«actor»\nGemini", "box", 130)},
+     [("call", "t", "ui", "«AI ноорог үүсгэх»"),
+      ("call", "ui", "api", "Ноорог үүсгэх хүсэлт"),
+      ("self", "api", "Өдрийн хязгаар шалгах"),
+      ("ret", "api", "ui", "Ажил эхэлсэн (202)"),
+      ("call", "api", "db", "Материалын текст, өмнөх ноорог"),
+      ("ret", "db", "api", "Текст, байгаа зүйлс", True),
+      ("call", "api", "g", "Текст + JSON схем"),
+      ("ret", "g", "api", "Хураангуй, нэр томьёо, сорил (JSON)", True),
+      ("self", "api", "Хуудас, 4 сонголт, давхардал шалгах"),
+      ("call", "api", "db", "Шинэ ноорог хадгалах (хянагдаагүй)"),
+      ("stop", "db"),
+      ("ret", "api", "ui", "Дууссан (нэмсэн тоо)", True),
+      ("frag", "loop", "ноорог бүрд", 10, 1010),
+      ("frag", "alt", "Зөв", 24, 995),
+      ("call", "t", "ui", "Батлах"),
+      ("call", "ui", "api", "Батлах (засаж болно)"),
+      ("call", "api", "db", "Төлөв = батлагдсан"),
+      ("stop", "db"), ("stop", "api"),
+      ("else", "Буруу"),
+      ("call", "t", "ui", "Татгалзах"),
+      ("call", "ui", "api", "Татгалзах"),
+      ("call", "api", "db", "Төлөв = татгалзсан"),
+      ("stop", "db"), ("stop", "api"),
+      ("end",),
+      ("end",)],
+     width=1220)

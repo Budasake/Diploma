@@ -169,93 +169,126 @@ draw("2.3-usecase-admin.svg", TITLE, "Админ", [
 
 
 def draw_combined(filename, title):
-    """One diagram for all actors. «Бүртгүүлэх» / «Нэвтрэх» belong to the general actor «Хэрэглэгч» at the top;
-    Оюутан, Багш, Админ inherit from it (generalization), so no line has to cross the use-case columns.
-    Actor lines end on the outer side of each ellipse, so they never cross another ellipse."""
+    """One diagram for all actors (UML 2):
+    * «Нэвтрэх» belongs to the general actor «Хэрэглэгч»; Оюутан, Багш, Админ inherit it (generalization).
+    * «Бүртгүүлэх», «Хуанли харах» are used by Оюутан and Багш only — an admin account is created by an admin,
+      so these two must not hang on the general actor.
+    * Gemini is the supporting actor of the three use cases that call it; they are linked to the user's own use
+      cases with «include» / «extend» (dashed open arrows, «extend» points at the base use case)."""
     from svgkit import Svg
 
     sv = Svg()
-    rx, ry, step = 122, 31, 69
-    LX, RXc = 345, 660
-    left, right = 205, 800
-    top = 175
+    rx, ry, step = 124, 32, 71
+    left, LX, RXc, right = 180, 326, 694, 840
+    MX = (LX + RXc) / 2
+    top = 150
     student = [
-        "Хичээлд нэгдэх\n(кодоор)", "Материал, хураангуй\nүзэх", "FAQ үзэх", "Асуулт асуух\n(AI чатбот)",
+        "Хичээлд нэгдэх\n(кодоор)", "Материал, хураангуй\nүзэх", "FAQ үзэх", "Асуулт асуух\n(чатбот)",
         "Сорил өгөх", "Флэшкарт давтах", "Ахицаа харах", "Лаб, бие даалт\nилгээх",
     ]
     teacher = [
-        "Хичээл, сэдэв\nүүсгэх", "Материал оруулах\n(7 хоногоор)", "AI ноорог\nхянаж батлах",
-        "FAQ импортлох,\nзасах", "AI туслахыг\nтурших", "Оюутан удирдах", "Анализ, ахиц\nхарах",
+        "Хичээл, сэдэв\nүүсгэх", "Материал оруулж,\nхиймэл оюуны ноорог\nбатлах",
+        "FAQ импортлох,\nзасах", "Хиймэл оюуны\nтуслахыг турших", "Оюутан удирдах", "Анализ, ахиц\nхарах",
         "Лаб, бие даалт\nдүгнэх",
     ]
-    admin = ["Хэрэглэгч, эрх\nудирдах", "Байгууллага\nудирдах", "AI ашиглалт\nхарах", "Системийн\nтохиргоо"]
+    gemini = ["Илгээсэн ажлыг\nурьдчилан үнэлэх", "Хиймэл оюунаар\nхариулт үүсгэх", "Хиймэл оюуны\nноорог үүсгэх"]
+    admin = ["Хэрэглэгч, эрх\nудирдах", "Байгууллага\nудирдах", "Хиймэл оюуны\nашиглалт харах", "Системийн\nтохиргоо"]
 
-    y_shared = top + 70
-    y0 = y_shared + step + 20
-    pos = {}
+    y_login = top + 50
+    y_reg, y_cal = y_login + step, y_login + 2 * step
+    y0 = y_cal + step + 4
+    pos = {("login",): (MX, y_login, "Нэвтрэх"), ("reg",): (MX, y_reg, "Бүртгүүлэх\n(байгууллага сонгох)"),
+           ("cal",): (MX, y_cal, "Хуанли харах")}
     for i, lab in enumerate(student):
         pos[("s", i)] = (LX, y0 + i * step, lab)
     for i, lab in enumerate(teacher):
         pos[("t", i)] = (RXc, y0 + i * step, lab)
-    a0 = y0 + len(teacher) * step + 20
+    a0 = y0 + len(teacher) * step + 26
     for i, lab in enumerate(admin):
         pos[("a", i)] = (RXc, a0 + i * step, lab)
-    pos[("reg",)] = (LX, y_shared, "Бүртгүүлэх\n(байгууллага сонгох)")
-    pos[("login",)] = (RXc, y_shared, "Нэвтрэх")
+    g0 = y0 + len(student) * step + 34
+    for i, lab in enumerate(gemini):
+        pos[("g", i)] = (LX, g0 + i * step, lab)
 
-    bottom = a0 + (len(admin) - 1) * step + ry + 62
+    bottom = a0 + (len(admin) - 1) * step + ry + 58
     sv.rect(left, top, right - left, bottom - top, BOX, STROKE, r=0, sw=1.8)
-    sv.text((left + right) / 2, bottom - 30, title, 21, "bold")
+    sv.text((left + right) / 2, bottom - 28, title, 21, "bold")
 
-    def actor(ax, ay, name, label_above=False):
+    def actor(ax, ay, name, label_above=False, dx=0):
         st = 'stroke="#222" stroke-width="2.2" fill="none"'
         sv.add(f'<circle cx="{ax}" cy="{ay - 40}" r="12" fill="{FILL}" stroke="#222" stroke-width="2.2"/>')
         sv.add(f'<line x1="{ax}" y1="{ay - 28}" x2="{ax}" y2="{ay + 8}" {st}/>')
         sv.add(f'<line x1="{ax - 21}" y1="{ay - 15}" x2="{ax + 21}" y2="{ay - 15}" {st}/>')
         sv.add(f'<line x1="{ax}" y1="{ay + 8}" x2="{ax - 17}" y2="{ay + 36}" {st}/>')
         sv.add(f'<line x1="{ax}" y1="{ay + 8}" x2="{ax + 17}" y2="{ay + 36}" {st}/>')
-        sv.text(ax, ay - 68 if label_above else ay + 58, name, 20, "bold")
+        sv.text(ax + dx, ay - 68 if label_above else ay + (68 if "\n" in name else 58), name, 20, "bold")
 
-    UX, UY = (LX + RXc) / 2, 95
-    SX, SY = 95, (y0 + pos[("s", len(student) - 1)][1]) / 2
-    TX, TY = 885, (y0 + pos[("t", len(teacher) - 1)][1]) / 2
-    AX, AY = 945, (a0 + pos[("a", len(admin) - 1)][1]) / 2
+    UX, UY = MX, 82
+    # hands of Оюутан / Багш level with the first own row: the lines to the two shared use cases pass above it
+    SX, SY = 58, y0 + 12
+    TX, TY = 962, y0 + 12
+    AX, AY = 962, (a0 + pos[("a", len(admin) - 1)][1]) / 2 + 15
+    GX, GY = 58, g0 + step + 15
 
     def outer(key, side):
         x, y, _ = pos[key]
         return (x - rx, y) if side == "l" else (x + rx, y)
 
-    # association lines: actor hand → outer side of the ellipse
+    # associations: actor hand → outer side of the ellipse
     for i in range(len(student)):
         sv.line((SX + 22, SY - 15), outer(("s", i), "l"), sw=1.3)
     for i in range(len(teacher)):
         sv.line((TX - 22, TY - 15), outer(("t", i), "r"), sw=1.3)
     for i in range(len(admin)):
         sv.line((AX - 22, AY - 15), outer(("a", i), "r"), sw=1.3)
-    for key in (("reg",), ("login",)):
-        x, y, _ = pos[key]
-        sv.line((UX + (-8 if x < UX else 8), UY + 36), (x + (rx * 0.55 if x < UX else -rx * 0.55), y - ry * 0.84), sw=1.3)
+    for i in range(len(gemini)):
+        sv.line((GX + 22, GY - 15), outer(("g", i), "l"), sw=1.3)
+    for key in (("reg",), ("cal",)):
+        sv.line((SX + 22, SY - 15), outer(key, "l"), sw=1.3)
+        sv.line((TX - 22, TY - 15), outer(key, "r"), sw=1.3)
+    sv.line((UX, UY + 40), (MX, y_login - ry), sw=1.3)
 
-    # generalization: Оюутан, Багш, Админ → Хэрэглэгч (one hollow triangle per side)
+    # generalization: Оюутан, Багш, Админ → Хэрэглэгч (separate line and hollow triangle for each)
+    def general(*pts):
+        sv.line(*pts, sw=1.6)
+        x, y = pts[-1]
+        d = 1 if pts[-1][0] > pts[-2][0] else -1
+        sv.add(f'<polygon points="{x},{y} {x - d * 16},{y - 8} {x - d * 16},{y + 8}" fill="#fff" stroke="#222" '
+               f'stroke-width="1.6"/>')
+
     gy = UY - 15
-    sv.line((SX, SY - 52), (SX, gy), (UX - 40, gy), sw=1.6)
-    sv.line((TX, TY - 52), (TX, gy), sw=1.6)
-    sv.line((AX, AY - 52), (AX, gy), (UX + 40, gy), sw=1.6)
-    for tip, d in (((UX - 26, gy), 1), ((UX + 26, gy), -1)):
-        x, y = tip
-        sv.add(f'<polygon points="{x},{y} {x - d * 16},{y - 9} {x - d * 16},{y + 9}" fill="#fff" stroke="#222" stroke-width="1.6"/>')
-    sv.line((UX - 40, gy), (UX - 42, gy), sw=1.6)
+    general((SX, SY - 52), (SX, gy), (UX - 28, gy))
+    general((TX, TY - 52), (TX, gy + 12), (UX + 28, gy + 12))
+    AG = 1032                                    # Админ: its own line on the far right
+    general((AX + 13, AY - 40), (AG, AY - 40), (AG, gy - 12), (UX + 28, gy - 12))
+
+    # «include» / «extend»
+    def rel(pts, label, lx, ly):
+        sv.arrow(*pts, color="#222", sw=1.5, dash=True, filled=False)
+        w = len(label) * 8.2 + 8
+        sv.add(f'<rect x="{lx - w / 2:.1f}" y="{ly - 11}" width="{w:.1f}" height="22" fill="{BOX}"/>')
+        sv.text(lx, ly, label, 16)
+
+    x1, x2 = LX + rx + 40, RXc - rx - 32
+    rel([(LX, pos[("s", 7)][1] + ry), (LX, pos[("g", 0)][1] - ry)], "«include»", LX + 48,
+        (pos[("s", 7)][1] + pos[("g", 0)][1]) / 2)
+    ya, yb = pos[("g", 1)][1], pos[("s", 3)][1]
+    rel([(LX + rx, ya), (x1, ya), (x1, yb), (LX + rx, yb)], "«extend»", x1, (yb + pos[("s", 7)][1]) / 2)
+    ya, yb = pos[("t", 1)][1], pos[("g", 2)][1]
+    rel([(RXc - rx, ya), (x2, ya), (x2, yb), (LX + rx, yb)], "«include»", x2, (pos[("t", 2)][1] + pos[("t", 1)][1]) / 2)
 
     for key, (x, y, lab) in pos.items():
         sv.add(f'<ellipse cx="{x:.1f}" cy="{y:.1f}" rx="{rx}" ry="{ry}" fill="{FILL}" stroke="{STROKE}" stroke-width="1.6"/>')
-        sv.text(x, y, lab, 18)
+        three = lab.count("\n") == 2
+        sv.text(x, y, lab, 16 if three else 18, lh=17 if three else None)
 
     actor(UX, UY, "Хэрэглэгч", label_above=True)
-    actor(SX, SY, "Оюутан")
+    actor(SX, SY, "Оюутан", dx=-8)                # name kept clear of the steep lines
     actor(TX, TY, "Багш")
     actor(AX, AY, "Админ")
-    sv.save(filename.removesuffix(".svg"), AX + 50, bottom + 25)
+    actor(GX, GY, "Google\nGemini")
+    sv.save(filename.removesuffix(".svg"), AG + 22, bottom + 20)
 
 
-draw_combined("2.1-usecase.svg", TITLE)
+draw_combined("2.1-usecase.svg", "Багшийн туслах веб систем")
 print("ok")

@@ -4,14 +4,13 @@ services) → entity (models) → enumeration. Names and signatures follow backe
 Run:  python3 design_class.py && ./export.sh 3.2-design-class
 """
 
-from svgkit import Svg
+from svgkit import Svg, text_width
 
 s = Svg()
 FILL, STROKE, INK = "#7CCFF2", "#1A1A1A", "#1A1A1A"
-FS, ST, NM = 11.5, 10.5, 13          # member, stereotype and name font sizes
-CW = 6.25                            # estimated width of one member character
-LH, PAD = 16, 6                      # member line height, compartment padding
-HEAD = 38                            # header (stereotype + name)
+FS, ST, NM = 14, 12, 15.5          # member, stereotype and name font sizes
+LH, PAD = 18, 6                      # member line height, compartment padding
+HEAD = 42                            # header (stereotype + name)
 
 C = {}   # name: (stereotype, col, row, attrs, ops)
 
@@ -50,7 +49,7 @@ cls("DraftController", K, 4, 1, [],
     ["+generate_drafts(material_id) : JobOut", "+list_drafts(material_id) : DraftsOut",
      "+update_quiz(id, data) : QuizOut", "+approve_all(material_id) : void"])
 cls("LearningController", K, 5, 1, [],
-    ["+start_quiz(data) : QuizStartOut", "+submit_quiz(attempt_id, answers) : ResultOut",
+    ["+start_quiz(data) : QuizStartOut", "+submit_quiz(attempt_id, answers) : QuizResult",
      "+get_flashcards() : FlashcardsOut", "+review_flashcard(term_id, known) : void"])
 cls("LabController", K, 6, 1, [],
     ["+submit_lab(lab_id, files) : MySubmission", "+list_submissions(lab_id) : TeacherSubmission[]",
@@ -58,7 +57,7 @@ cls("LabController", K, 6, 1, [],
 # ---- control: services -----------------------------------------------------------------------------
 cls("AnswerRouter", K, 1, 2, [],
     ["+route_question(question, history) : RoutedAnswer", "+passes_gate(found) : bool",
-     "-materials_version(course_id) : string"])
+     "+materials_version(course_id) : string"])
 cls("Retrieval", K, 2, 2, [],
     ["+embed_query(text) : float[]", "+search_faq(course_id, vector) : FaqHit[]",
      "+search_hybrid(question, vector) : HybridResult"])
@@ -106,15 +105,15 @@ cls("SubmissionStatus", N, 6, 5, ["submitted", "ai_reviewed", "ai_failed", "retu
 # ---- layout: column widths and row heights from the content ------------------------------------------
 def size(name):
     st, _, _, at, op = C[name]
-    w = max([len(t) for t in at + op + [name]] + [16]) * CW + 2 * PAD + 4
+    w = max([text_width(t, FS) for t in at + op] + [text_width(name, NM, bold=True)]) + 2 * PAD + 6
     h = HEAD + (len(at) * LH + 2 * PAD if at else 10) + (0 if st == N else (len(op) * LH + 2 * PAD if op else 10))
-    return max(w, 150), h
+    return max(w, 140), h
 
 
 SZ = {n: size(n) for n in C}
 NCOL, NROW = 7, 6
-GX = 46                                        # gap between columns
-GY = [62, 78, 84, 100, 96]                      # gaps between rows (room for the routed lines)
+GX = 42                                        # gap between columns
+GY = [56, 76, 92, 104, 112]                      # gaps between rows (room for the routed lines)
 CWID = [max(SZ[n][0] for n in C if C[n][1] == c) for c in range(NCOL)]
 RHT = [max(SZ[n][1] for n in C if C[n][2] == r) for r in range(NROW)]
 X0, Y0 = 46, 20
@@ -123,7 +122,7 @@ x = X0
 for c in range(NCOL):
     CX.append(x + CWID[c] / 2)
     x += CWID[c] + GX
-W = x - GX + 80
+W = x - GX + 100
 y = Y0
 for r in range(NROW):
     RY.append(y)
@@ -164,21 +163,22 @@ def Bm(n, dx=0):
 LINES = []      # drawn after the boxes are known, before them in z-order
 
 
-def dep(*pts, dash=False):
-    """control → class (filled head) or entity → enumeration (dashed, open head)."""
-    LINES.append(("dep", pts, dash))
+def dep(*pts):
+    """UML dependency «use»: dashed line, open head (boundary → control → entity, entity → enumeration)."""
+    LINES.append(("dep", pts, None))
 
 
-def assoc(*pts, m1="", m2="", label="", comp=False, lpos=None, left=False):
-    LINES.append(("assoc", pts, (m1, m2, label, comp, lpos, left)))
+def assoc(*pts, m1="", m2="", label="", comp=False, lpos=None, left=False, below=False):
+    """association; comp = composition (filled diamond at pts[0]); below = multiplicities under the line."""
+    LINES.append(("assoc", pts, (m1, m2, label, comp, lpos, left, below)))
 
 
 def draw_box(n):
     st, c, r, at, op = C[n]
     x, y, w, h = BOX[n]
     s.rect(x, y, w, h, FILL, STROKE, r=0, sw=1.3)
-    s.text(x + w / 2, y + 12, f"«{st}»", ST, color=INK)
-    s.text(x + w / 2, y + 27, n, NM, "bold", color=INK)
+    s.text(x + w / 2, y + 13, f"«{st}»", ST, color=INK)
+    s.text(x + w / 2, y + 30, n, NM, "bold", color=INK)
     yy = y + HEAD
     s.line((x, yy), (x + w, yy), color=STROKE, sw=1.1)
     sec = [at] if st == N else [at, op]
@@ -203,12 +203,12 @@ def diamond(p, d):
     s.add('<polygon points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b in pts) + f'" fill="{INK}"/>')
 
 
-def mult(p, d, t, side=1, off=16):
+def mult(p, d, t, side=1, off=16, below=False):
     """multiplicity text next to end point p of a segment that leaves the box in direction d."""
     ux, uy = {"r": (1, 0), "l": (-1, 0), "u": (0, -1), "d": (0, 1)}[d]
     x, y = p[0] + ux * off, p[1] + uy * off
     if ux:
-        s.text(x, y - 9, t, FS, anchor="middle", color=INK)
+        s.text(x, y + (10 if below else -9), t, FS, anchor="middle", color=INK)
     else:
         s.text(x + 8 * side, y, t, FS, anchor="start" if side > 0 else "end", color=INK)
 
@@ -216,21 +216,23 @@ def mult(p, d, t, side=1, off=16):
 def render_lines():
     for kind, pts, extra in LINES:
         if kind == "dep":
-            s.line(*pts, color=INK, sw=1.2, dash=extra)
-            s.head(*pts[-1], seg_dir(pts[-2], pts[-1]), INK, filled=not extra, size=10)
+            s.line(*pts, color=INK, sw=1.2, dash=True)
+            s.head(*pts[-1], seg_dir(pts[-2], pts[-1]), INK, filled=False, size=10)
         else:
-            m1, m2, label, comp, lpos, m2side = extra
+            m1, m2, label, comp, lpos, m2side, below = extra
             s.line(*pts, color=INK, sw=1.2)
             d0 = seg_dir(pts[0], pts[1])
             d1 = seg_dir(pts[-1], pts[-2])
             if comp:
                 diamond(pts[0], d0)
             if m1:
-                mult(pts[0], d0, m1, off=36 if comp else 16)
+                mult(pts[0], d0, m1, off=34 if comp else 16, below=below)
             if m2:
-                mult(pts[-1], d1, m2, side=-1 if m2side else 1)
+                mult(pts[-1], d1, m2, side=-1 if m2side else 1, below=below)
             if label:
                 (a, b) = lpos or ((pts[0][0] + pts[-1][0]) / 2, (pts[0][1] + pts[-1][1]) / 2 - 9)
+                lw = len(label) * 7.6 + 4
+                s.add(f'<rect x="{a - lw / 2:.1f}" y="{b - 7:.1f}" width="{lw:.1f}" height="14" fill="#fff"/>')
                 s.text(a, b, label, FS, style="italic", color=INK)
 
 
@@ -253,6 +255,9 @@ p = R("Retrieval", 70)
 dep(p, (xb, p[1]), (xb, RY[4] + 30), L("Chunk", 30))
 dep(Bm("MaterialController"), T("IngestPipeline"))
 dep(Bm("IngestPipeline"), T("Material"))
+xi = gap(3) - 16                               # the pipeline also creates the chunks
+p = R("IngestPipeline", 62)
+dep(p, (xi, p[1]), (xi, RY[4] + 30), R("Chunk", 30))
 dep(Bm("DraftController"), T("DraftGenerator"))
 dep(Bm("DraftGenerator"), T("GlossaryTerm"))
 xc = gap(4)
@@ -262,12 +267,17 @@ dep(Bm("LearningController"), T("LearningService"))
 dep(Bm("LearningService"), T("QuizAttempt"))
 p = Bm("LearningService", -60)
 dep(p, (p[0], RY[3] + 46), R("GlossaryTerm", 46))
+p = Bm("LearningService", -36)                 # a quiz is built from approved questions
+dep(p, (p[0], RY[4] - 36), (CX[4] + 70, RY[4] - 36), T("QuizQuestion", 70))
 dep(Bm("LabController"), T("LabReviewer"))
 xr1, xr2 = CX[6] + CWID[6] / 2 + 26, CX[6] + CWID[6] / 2 + 48
 p = R("LabController", 70)
 dep(p, (xr1, p[1]), (xr1, RY[3] + 30), R("LabAssignment", 30))
 p = R("LabReviewer", 46)
 dep(p, (xr2, p[1]), (xr2, RY[4] + 30), R("LabSubmission", 30))
+xr3 = xr2 + 22                                 # the controller itself saves and grades the submission
+p = R("LabController", 54)
+dep(p, (xr3, p[1]), (xr3, RY[4] + 52), R("LabSubmission", 52))
 # DraftGenerator and LabReviewer call the LLM: bus in the gap between controllers and services
 ych = RY[1] + RHT[1] + GY[1] / 2
 p = T("DraftGenerator", -70)
@@ -276,15 +286,16 @@ p = T("LabReviewer", -70)
 dep(p, (p[0], ych + 8), (CX[2] + 60, ych + 8), Bm("LLMClient", 60))
 
 # entity associations
-assoc(R("User", 34), L("Course", 34), m1="1", m2="0..*", label="заадаг")
-assoc(R("User", 84), L("Course", 84), m1="0..*", m2="0..*", label="суралцдаг")
+xl = BOX["Course"][0] - 40                    # labels stand right of the dependency lines in the gap
+assoc(R("User", 34), L("Course", 34), m1="1", m2="0..*", label="заадаг", below=True, lpos=(xl, RY[3] + 24))
+assoc(R("User", 84), L("Course", 84), m1="0..*", m2="0..*", label="суралцдаг", below=True, lpos=(xl, RY[3] + 74))
 assoc(R("Course", 34), L("Material", 34), m1="1", m2="0..*", label="агуулна", comp=True,
-      lpos=(CX[2], RY[3] + 25))
+      lpos=(CX[2] - 70, RY[3] + 24))
 ych2 = RY[3] + RHT[3] + GY[3] / 2
 p = Bm("Course", 70)
-assoc(p, (p[0], ych2), (CX[2] - 50, ych2), T("FaqItem", -50), m1="1", m2="0..*", left=True)
+assoc(p, (p[0], ych2), (CX[2] - 50, ych2), T("FaqItem", -50), m1="1", m2="0..*", left=True, comp=True)
 p = T("Course", 70)
-assoc(p, (p[0], RY[3] - 22), (CX[6] - 70, RY[3] - 22), T("LabAssignment", -70), m1="1", m2="0..*")
+assoc(p, (p[0], RY[3] - 44), (CX[6] - 70, RY[3] - 44), T("LabAssignment", -70), m1="1", m2="0..*", comp=True)
 assoc(Bm("Material"), T("Chunk"), m1="1", m2="1..*", comp=True)
 assoc(R("Material", 34), L("GlossaryTerm", 34), m1="1", m2="0..*")
 xd = gap(3)
@@ -298,36 +309,36 @@ assoc(Bm("LabAssignment"), T("LabSubmission"), m1="1", m2="0..*", comp=True)
 
 # entity → enumeration
 p = L("User", 70)
-dep(p, (24, p[1]), (24, RY[5] + 30), L("UserRole", 30), dash=True)
-dep(Bm("Message", 60), T("Route", 60 - DX["Route"]), dash=True)
-dep(Bm("Message", -60), T("MessageRole", -60 - DX["MessageRole"]), dash=True)
+dep(p, (24, p[1]), (24, RY[5] + 30), L("UserRole", 30))
+dep(Bm("Message", 60), T("Route", 60 - DX["Route"]))
+dep(Bm("Message", -60), T("MessageRole", -60 - DX["MessageRole"]))
 xk = gap(3) + 16
 p = R("Material", 150)
-dep(p, (xk, p[1]), (xk, RY[5] + 30), R("MaterialKind", 30), dash=True)
+dep(p, (xk, p[1]), (xk, RY[5] + 30), R("MaterialKind", 30))
 xw = gap(5)
 p = L("LabAssignment", 60)
-dep(p, (xw, p[1]), (xw, RY[5] + 30), R("WorkKind", 30), dash=True)
+dep(p, (xw, p[1]), (xw, RY[5] + 30), R("WorkKind", 30))
 
 # associations that run under the entity rows (student of a quiz attempt / a submission)
-ybot = RY[4] + RHT[4] + 20
+ybot = RY[4] + RHT[4] + 24
 xu1, xu2 = gap(0) - 14, gap(0) - 28
 p = Bm("QuizAttempt")
 assoc(R("User", 118), (xu1, BOX["User"][1] + 118), (xu1, ybot), (p[0], ybot), p, m1="1", m2="0..*",
-      label="өгдөг", lpos=(CX[2] + 40, ybot - 9))
+      label="өгдөг", lpos=(CX[2] + 60, ybot - 10))
 p = Bm("LabSubmission", -60)
-assoc(R("User", 140), (xu2, BOX["User"][1] + 140), (xu2, ybot + 16), (p[0], ybot + 16), p, m1="1", m2="0..*",
-      label="илгээдэг", lpos=(CX[4] + 40, ybot + 7))
+assoc(R("User", 140), (xu2, BOX["User"][1] + 140), (xu2, ybot + 28), (p[0], ybot + 28), p, m1="1", m2="0..*",
+      label="илгээдэг", lpos=(CX[4] + 60, ybot + 18))
 # a conversation belongs to a course; the chat controller saves the messages
 p = Bm("Course", -60)
-assoc(p, (p[0], ych2 - 12), (CX[0] + 60, ych2 - 12), T("Conversation", 60), m1="1", m2="0..*")
+assoc(p, (p[0], ych2 - 12), (CX[0] + 60, ych2 - 12), T("Conversation", 60), m1="1", m2="0..*", comp=True)
 xm = gap(0) + 14
 p = L("ChatController", 100)
 dep(p, (xm, p[1]), (xm, BOX["Message"][1] + 110), L("Message", 110))
 xe = gap(2) - 16
 p = L("Material", 90)
-dep(p, (xe, p[1]), (xe, RY[5] + 30), R("MaterialStatus", 30), dash=True)
-dep(Bm("QuizQuestion"), T("ReviewStatus"), dash=True)
-dep(Bm("LabSubmission"), T("SubmissionStatus"), dash=True)
+dep(p, (xe, p[1]), (xe, RY[5] + 30), R("MaterialStatus", 30))
+dep(Bm("QuizQuestion"), T("ReviewStatus"))
+dep(Bm("LabSubmission"), T("SubmissionStatus"))
 
 render_lines()
 for n in C:

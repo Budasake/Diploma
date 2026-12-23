@@ -28,6 +28,16 @@ def esc(t):
     return str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+_NARROW = {**dict.fromkeys("ijl|'", 0.222), **dict.fromkeys("tfI :;,.!/[]", 0.278), **dict.fromkeys("r()-", 0.333),
+           **dict.fromkeys("ckszvxyJ", 0.5), **dict.fromkeys("+<>=", 0.584), **dict.fromkeys("ABEKPSVXY", 0.667),
+           **dict.fromkeys("CDHNRUw", 0.722), **dict.fromkeys("GOQ", 0.778), **dict.fromkeys("mM", 0.833), "W": 0.944}
+
+
+def text_width(t, size, bold=False):
+    """width of Latin text in Arial (character widths / em; everything not listed is 0.556)."""
+    return sum(_NARROW.get(ch, 0.556) for ch in t) * size * (1.07 if bold else 1)
+
+
 class Svg:
     def __init__(self):
         self.o = []
@@ -81,3 +91,46 @@ class Svg:
             encoding="utf-8",
         )
         print(f"{name} {w:.0f} {h:.0f}")
+
+
+class Activity(Svg):
+    """UML activity diagram shapes in the Visual Paradigm look (used by 2.7 and 3.8): action, decision / merge
+    diamond, initial and final node, control flow, «act» frame. Shapes return their edge points t, b, l, r."""
+
+    FILL, STROKE, INK = "#86D3F4", "#1B3B57", "#1B1B1B"
+
+    def act(self, x, y, label, w=190, h=60, size=17):
+        self.rect(x - w / 2, y - h / 2, w, h, self.FILL, self.STROKE, r=16, sw=1.8)
+        self.text(x, y, label, size)
+        return {"t": (x, y - h / 2), "b": (x, y + h / 2), "l": (x - w / 2, y), "r": (x + w / 2, y)}
+
+    def dec(self, x, y, d=40):
+        """decision (one flow in, several guarded flows out) or merge (several in, one out)."""
+        p = {"t": (x, y - d / 2), "r": (x + d / 2, y), "b": (x, y + d / 2), "l": (x - d / 2, y)}
+        self.add('<polygon points="' + " ".join(f"{a},{b}" for a, b in p.values()) +
+                 f'" fill="{self.FILL}" stroke="{self.STROKE}" stroke-width="1.8"/>')
+        return p
+
+    def label(self, x, y, t, anchor="middle", size=15):
+        self.text(x, y, t, size, anchor=anchor, color=self.INK)
+
+    def initial(self, x, y):
+        self.add(f'<circle cx="{x}" cy="{y}" r="12" fill="{self.INK}"/>')
+        return (x, y + 12)
+
+    def final(self, x, y):
+        self.add(f'<circle cx="{x}" cy="{y}" r="13" fill="#fff" stroke="{self.INK}" stroke-width="2"/>')
+        self.add(f'<circle cx="{x}" cy="{y}" r="7.5" fill="{self.INK}"/>')
+        return (x - 13, y)
+
+    def flow(self, *pts):
+        self.arrow(*pts, color=self.INK, sw=1.6, filled=False)
+
+    def wire(self, *pts):
+        self.line(*pts, color=self.INK, sw=1.6)
+
+    def frame(self, w, h, title, tab):
+        self.rect(8, 8, w - 16, h - 16, "none", "#555", r=0, sw=1.4)
+        self.add(f'<polygon points="8,8 {tab},8 {tab},30 {tab - 12},42 8,42" fill="#fff" stroke="#555" stroke-width="1.4"/>')
+        self.text(18, 25, "act", 16, "bold", anchor="start")
+        self.text(56, 25, f"[{title}]", 16, anchor="start")
