@@ -178,7 +178,7 @@
 
 \renewcommand{\abovechapterspace}{\vspace*{10pt}} % Бүлгийн толгойн дээрх сул зайг багасгах
 
-\setcounter{tocdepth}{3} % Гарчиг дахь агуулгын гүн
+\setcounter{tocdepth}{1} % Гарчигт зөвхөн бүлэг болон үндсэн хэсгийг харуулна
 \providecommand\addchaptertocentry[1]{%
 \addcontentsline{toc}{chapter}{#1}%
 }
