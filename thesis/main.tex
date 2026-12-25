@@ -151,6 +151,11 @@ morekeywords={__global__, __device__},  % CUDA specific keywords
 \usepackage[backend=bibtex,natbib=true,sorting=none,sortcites]{biblatex} % Ном зүйд bibtex -г ашиглах
 
 \addbibresource{references.bib} % Ном зүйн файл
+\setcounter{biburllcpenalty}{7000} % Урт холбоосыг мөр дамжуулна
+\setcounter{biburlucpenalty}{8000}
+\setcounter{biburlnumpenalty}{7000}
+
+\emergencystretch=4em % Урт үг, код мөрийн захаас хэтрэхээс сэргийлнэ
 
 \newcommand{\authorshipname}{Зохиогч эрхийн хамгаалал}
 \newcommand{\abbrevname}{Товчилсон үгс}
@@ -226,7 +231,6 @@ morekeywords={__global__, __device__},  % CUDA specific keywords
 \include{Chapters/Chapter1}
 \include{Chapters/Chapter2} 
 \include{Chapters/Chapter3}
-\include{Chapters/Chapter4} 
 %\include{Chapters/Chapter5}
 \pagestyle{plain}
 \include{Chapters/Summary}
